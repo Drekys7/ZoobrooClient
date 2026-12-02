@@ -1,7 +1,5 @@
-// Fixed visitor position for the current map, on the path inside the main gate.
-// Coordinates are normalized from the top-left, like the published map items.
-// Replace this position with a location provider when map georeferencing exists.
-export const VISITOR_POSITION = { x: .506, y: .747 }
+// The arrow's position comes from the published zoo data (see visitorStartPosition).
+// Zoom used when focusing the visitor, relative to the whole-map view. Product constant.
 export const VISITOR_FOCUS_SCALE = 5.3
 
 export type CompassReading = {

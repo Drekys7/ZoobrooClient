@@ -3,6 +3,17 @@ import type { Typography } from '../domain/typography'
 import { itemIconAssetId } from '../domain/groups'
 import type { PublishedAsset, PublishedZooMap, PublishedMapItem } from '../public-contract/published-zoo-map'
 
+/**
+ * Start point of the "you are here" arrow until live positioning exists: the zoo's
+ * configured main entrance, otherwise its first visible entrance, otherwise none.
+ */
+export function visitorStartPosition(snapshot: Pick<PublishedZooMap, 'items' | 'profile'>) {
+  const configured = snapshot.profile?.mainEntranceItemId
+  const item = (configured ? snapshot.items.find(entry => entry.id === configured) : undefined)
+    ?? snapshot.items.find(entry => entry.visible && entry.type === 'entrance')
+  return item?.position ?? null
+}
+
 export function toVisitorMap(snapshot: import('./map-repository').PreparedMap) {
   const assetUrls: Record<string, string> = {}
   const assetId = (asset: PublishedAsset | null | undefined) => {
@@ -28,6 +39,7 @@ export function toVisitorMap(snapshot: import('./map-repository').PreparedMap) {
   }
   return {
     snapshot, raster: snapshot.raster, items, categories, mapSettings, events: snapshot.events, assetUrls,
+    profile: snapshot.profile ?? null, visitorPosition: visitorStartPosition(snapshot),
     defaultLocale: snapshot.defaultLocale, enabledLocales: snapshot.enabledLocales,
     backgroundUrl: snapshot.background.url, backgroundWidth: snapshot.background.width,
     backgroundHeight: snapshot.background.height, backgroundColor: snapshot.background.color,

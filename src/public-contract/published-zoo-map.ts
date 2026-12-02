@@ -196,6 +196,24 @@ export const PublishedEventSchema = z.object({
   translations: z.record(localeCodeSchema, z.object({ title: z.string().optional(), description: z.string().optional(), location: z.string().optional() })).optional(),
 }).strict()
 
+const httpsUrlSchema = z.string().trim().url().startsWith('https://')
+
+/** Zoo identity and visitor information. Optional so snapshots published before it stay valid. */
+export const PublishedProfileSchema = z.object({
+  name: z.string().trim().min(1),
+  logo: PublishedAssetSchema.nullable(),
+  websiteUrl: httpsUrlSchema.optional(),
+  ticketsUrl: httpsUrlSchema.optional(),
+  imprintUrl: httpsUrlSchema.optional(),
+  privacyUrl: httpsUrlSchema.optional(),
+  phone: z.string().optional(),
+  email: z.string().email().optional(),
+  address: z.string().optional(),
+  openingHours: z.string().optional(),
+  mainEntranceItemId: idSchema.nullable(),
+  translations: z.record(localeCodeSchema, z.object({ name: z.string().optional(), openingHours: z.string().optional() }).strict()).optional(),
+}).strict()
+
 export const PublishedZooMapSchema = z
   .object({
     schemaVersion: z.number().int().positive(),
@@ -209,6 +227,7 @@ export const PublishedZooMapSchema = z
     categories: z.array(PublishedCategorySchema),
     items: z.array(PublishedMapItemSchema),
     events: z.array(PublishedEventSchema).default([]),
+    profile: PublishedProfileSchema.optional(),
   })
   .strict()
   .superRefine((snapshot, context) => {
@@ -261,6 +280,10 @@ export const PublishedZooMapSchema = z
         context.addIssue({ code: z.ZodIssueCode.custom, message: `Unknown item id: ${event.relatedItemId}`, path: ['events', index, 'relatedItemId'] })
       }
     }
+    const entrance = snapshot.profile?.mainEntranceItemId
+    if (entrance && !itemIds.has(entrance)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: `Unknown item id: ${entrance}`, path: ['profile', 'mainEntranceItemId'] })
+    }
   })
 
 export type MapCategoryType = z.infer<typeof MapCategoryTypeSchema>
@@ -277,6 +300,7 @@ export type PublishedMarkerOverrides = z.infer<typeof PublishedMarkerOverridesSc
 export type PublishedMapItem = z.infer<typeof PublishedMapItemSchema>
 export type PublishedEventRecurrence = z.infer<typeof PublishedEventRecurrenceSchema>
 export type PublishedEvent = z.infer<typeof PublishedEventSchema>
+export type PublishedProfile = z.infer<typeof PublishedProfileSchema>
 export type PublishedZooMap = z.infer<typeof PublishedZooMapSchema>
 
 /**

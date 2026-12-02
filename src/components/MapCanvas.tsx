@@ -38,7 +38,7 @@ import type { VisitorMap } from '../data/visitor-map';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { observeZoneVisibility } from './zone-visibility';
 import { finishTouchZoomImmediately } from './touch-zoom';
-import { observeCompass, VISITOR_POSITION, VISITOR_FOCUS_SCALE } from './visitor-location';
+import { observeCompass, VISITOR_FOCUS_SCALE } from './visitor-location';
 
 export interface NormalizedPosition { x: number; y: number }
 export interface ImagePoint { x: number; y: number }
@@ -420,7 +420,8 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
   const { raster, backgroundUrl, backgroundWidth, backgroundHeight, backgroundColor, mapSettings,
     items: sourceItems, categories: sourceCategories, events: sourceEvents, defaultLocale,
     enabledLocales, assetUrls: fontAssetUrls, getItemIconUrl, getItemImageUrl, getItemImageUrls,
-    getCategoryIconUrl: resolveCategoryIconUrl, getFactIconUrl } = data;
+    getCategoryIconUrl: resolveCategoryIconUrl, getFactIconUrl, visitorPosition } = data;
+  const visitorX = visitorPosition?.x, visitorY = visitorPosition?.y;
   const phonePreview = true;
   const ariaLabel = 'Interaktive Zoo-Karte';
   const fontFamily = useMapFont(mapSettings.typography, fontAssetUrls);
@@ -534,6 +535,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
   }, [backgroundUrl, backgroundWidth, backgroundHeight, raster]);
 
   useEffect(() => {
+    if (visitorX === undefined || visitorY === undefined) return;
     const map = mapRef.current!;
     const pane = map.getPane('visitorPosition') ?? map.createPane('visitorPosition');
     pane.style.zIndex = '610';
@@ -541,7 +543,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
     const arrow = document.createElement('span');
     arrow.className = 'visitor-position__arrow';
     arrow.innerHTML = '<svg viewBox="0 0 40 48" aria-hidden="true"><path d="M20 3 36 42 20 34 4 42Z"/></svg>';
-    const marker = L.marker(positionToLatLng(VISITOR_POSITION, backgroundWidth, backgroundHeight), {
+    const marker = L.marker(positionToLatLng({ x: visitorX, y: visitorY }, backgroundWidth, backgroundHeight), {
       pane: 'visitorPosition', interactive: false, keyboard: false,
       icon: L.divIcon({ className: 'visitor-position', html: arrow, iconSize: [40, 48], iconAnchor: [20, 24] }),
     }).addTo(map);
@@ -554,7 +556,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
     });
     compassRef.current = compass;
     return () => { compass.dispose(); compassRef.current = null; marker.remove(); };
-  }, [backgroundWidth, backgroundHeight, clientCopy.myLocation]);
+  }, [backgroundWidth, backgroundHeight, clientCopy.myLocation, visitorX, visitorY]);
 
   useEffect(() => {
     if (!compassNotice) return;
@@ -576,11 +578,11 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
     closePanels();
     setLanguageMenuOpen(false);
     const map = mapRef.current;
-    if (!map || !boundsRef.current) return;
+    if (!map || !boundsRef.current || !visitorPosition) return;
     const fit = unconstrainedFitZoom(map, boundsRef.current, [14, 14]);
     const zoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), fit + Math.log2(VISITOR_FOCUS_SCALE)));
     const limits = navigationLimitPoints(backgroundWidth, backgroundHeight, mapSettings);
-    const center = clampFocusCenter(map, positionToLatLng(VISITOR_POSITION, backgroundWidth, backgroundHeight), zoom,
+    const center = clampFocusCenter(map, positionToLatLng(visitorPosition, backgroundWidth, backgroundHeight), zoom,
       L.latLngBounds(limits.southWest, limits.northEast));
     map.flyTo(center, zoom, { duration: .45, animate: !matchMedia('(prefers-reduced-motion: reduce)').matches });
   };
@@ -903,7 +905,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
                 </span>
               ) : null}
             </button>
-            <button
+            {visitorPosition && <button
               type="button"
               className={`map-client-location__toggle${clientPreviewItem ? ' is-raised' : ''}`}
               aria-label={clientCopy.myLocation}
@@ -911,7 +913,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
               onClick={focusVisitor}
             >
               <LocateFixed size={21} strokeWidth={1.8} aria-hidden="true" />
-            </button>
+            </button>}
             {compassNotice && <div className="visitor-compass-notice" role="status">{compassNotice}</div>}
           </>
         ) : null}

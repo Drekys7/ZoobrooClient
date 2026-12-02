@@ -1,4 +1,4 @@
-import { MapProjectSchema, type LocaleCode, type MapCategory, type MapEvent, type MapFact, type MapItem, type MapProject } from './models'
+import { MapProjectSchema, type LocaleCode, type MapCategory, type MapEvent, type MapFact, type MapItem, type MapProject, type ZooProfile } from './models'
 import { groupEntries } from './groups'
 
 export const AVAILABLE_LOCALES: ReadonlyArray<{ code: LocaleCode; label: string; nativeLabel: string }> = [
@@ -52,6 +52,10 @@ export function localizeItem(item: MapItem, locale: string, defaultLocale: strin
 
 export function localizeEvent(event: MapEvent, locale: string, defaultLocale: string): MapEvent {
   return { ...event, ...translated({ title: event.title, description: event.description, location: event.location }, event.translations, locale, defaultLocale) }
+}
+
+export function localizeProfile(profile: ZooProfile, locale: string, defaultLocale: string): ZooProfile {
+  return { ...profile, ...translated({ name: profile.name, openingHours: profile.openingHours ?? '' }, profile.translations, locale, defaultLocale) }
 }
 
 export function localeName(code: string): string {

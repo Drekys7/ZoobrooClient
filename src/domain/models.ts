@@ -35,6 +35,26 @@ export const LocalizedFactContentSchema = z.object({ label: z.string(), value: z
 export const LocalizedItemContentSchema = z.object({ title: z.string(), subtitle: z.string(), description: z.string() });
 export const LocalizedEventContentSchema = z.object({ title: z.string(), description: z.string(), location: z.string() });
 
+export const LocalizedProfileContentSchema = z.object({ name: z.string(), openingHours: z.string() });
+const HttpsUrlSchema = z.string().trim().url().startsWith("https://");
+
+/** Everything that distinguishes one zoo from another lives here as data, never in code. */
+export const ZooProfileSchema = z.object({
+  name: z.string().trim().min(1),
+  logoAssetId: EntityIdSchema.nullish(),
+  websiteUrl: HttpsUrlSchema.optional(),
+  ticketsUrl: HttpsUrlSchema.optional(),
+  imprintUrl: HttpsUrlSchema.optional(),
+  privacyUrl: HttpsUrlSchema.optional(),
+  phone: z.string().trim().optional(),
+  email: z.string().trim().email().optional(),
+  address: z.string().trim().optional(),
+  openingHours: z.string().optional(),
+  /** Visitor start point until live positioning is available. */
+  mainEntranceItemId: EntityIdSchema.nullish(),
+  translations: z.record(LocaleCodeSchema, LocalizedProfileContentSchema.partial()).optional(),
+});
+
 export const NormalizedPositionSchema = z.object({
   x: z.number().finite().min(0).max(1),
   y: z.number().finite().min(0).max(1),
@@ -192,6 +212,7 @@ export const MapProjectSchema = z
     categories: z.array(MapCategorySchema),
     items: z.array(MapItemSchema),
     events: z.array(MapEventSchema).default([]),
+    profile: ZooProfileSchema.optional(),
     createdAt: IsoDateSchema,
     updatedAt: IsoDateSchema,
   })
@@ -248,6 +269,11 @@ export const MapProjectSchema = z
         context.addIssue({ code: z.ZodIssueCode.custom, message: `Event ${event.id} references unknown item ${event.relatedItemId}` });
       }
     }
+
+    const entrance = project.profile?.mainEntranceItemId;
+    if (entrance && !project.items.some((item) => item.id === entrance)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: `Profile references unknown item ${entrance}`, path: ["profile", "mainEntranceItemId"] });
+    }
   });
 
 export const AssetKindSchema = z.enum(["background", "image", "icon", "font"]);
@@ -277,6 +303,12 @@ export type EventRecurrence = z.infer<typeof EventRecurrenceSchema>;
 export type MapEvent = z.infer<typeof MapEventSchema>;
 export type LocaleCode = z.infer<typeof LocaleCodeSchema>;
 export type MapProject = z.infer<typeof MapProjectSchema>;
+export type ZooProfile = z.infer<typeof ZooProfileSchema>;
+
+/** The stored profile, or a minimal one derived from the project for older data. */
+export function projectProfile(project: Pick<MapProject, "title" | "profile">): ZooProfile {
+  return project.profile ?? { name: project.title };
+}
 export type AssetKind = z.infer<typeof AssetKindSchema>;
 export type Asset = z.infer<typeof AssetSchema>;
 

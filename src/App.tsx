@@ -14,6 +14,8 @@ export default function App({ repository = defaultRepository }: { repository?: M
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
   const data = useMemo(() => snapshot ? toVisitorMap(snapshot) : null, [snapshot])
+  const zooName = data?.profile?.name
+  useEffect(() => { if (zooName) document.title = `${zooName} · Karte` }, [zooName])
   useEffect(() => {
     let storage: Storage | undefined
     try { storage = localStorage } catch { /* Works with storage disabled. */ }
