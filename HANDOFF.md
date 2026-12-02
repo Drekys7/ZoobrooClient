@@ -57,7 +57,7 @@
 
 **В работе:** профиль зоопарка и чистка от привязки к конкретному зоопарку (общая задача с админкой, пункты 1–2 плана в её HANDOFF).
 
-**На чём остановились (03.12.2026):** готово, проверено владельцем, закоммичено в `main` (`d54916b`, в админке `b3e8c32`), не запушено.
+**На чём остановились (03.12.2026):** готово, проверено владельцем, закоммичено в `main` (`d54916b`, в админке `b3e8c32`), запушено в `origin/main`.
 - Из админки скопированы `src/domain/models.ts`, `src/domain/localization.ts`, `src/public-contract/published-zoo-map.ts` (байт в байт совпадают с админкой). В контракте появился optional `profile`.
 - `src/data/visitor-map.ts`: `visitorStartPosition()` — главный вход из `profile.mainEntranceItemId`, иначе первая видимая точка `entrance`, иначе `null`. Тест `src/data/visitor-map.test.ts`.
 - `VISITOR_POSITION` удалена из `src/components/visitor-location.ts` (`VISITOR_FOCUS_SCALE` осталась); `MapCanvas.tsx` скрывает стрелку и кнопку «Mein Standort», если позиции нет.
