@@ -23,22 +23,133 @@ export const ZoneSchema = ZoneAppearanceSchema.extend({
   position: z.object({ x: z.number().finite().min(0).max(1), y: z.number().finite().min(0).max(1) }),
   visible: z.boolean().default(true),
 })
+const uniqueIds = (entries: readonly { id: string }[]) => new Set(entries.map(entry => entry.id)).size === entries.length
+
+/** Only the parts of the shared appearance a category or a single zone may change. */
+export const ZoneAppearanceOverrideSchema = ZoneAppearanceSchema.pick({ textColor: true, backgroundColor: true, borderColor: true, fontSize: true }).partial()
+export type ZoneAppearanceOverride = z.infer<typeof ZoneAppearanceOverrideSchema>
+const zoomScale = z.number().finite().min(0.1).max(4)
+
+/** A published zone: the label plus what its category decided in the admin. */
+export const PublishedZoneSchema = ZoneSchema.extend({
+  /** Category and zone changes of the shared appearance. */
+  appearanceOverride: ZoneAppearanceOverrideSchema.optional(),
+  /** Zoom (1 = whole map) up to which the zone is shown; unset = the shared threshold. */
+  hideAtZoom: zoomScale.optional(),
+})
+/** Published zone settings (public contract): shared appearance, shared threshold and the zones. */
 export const ZoneSettingsSchema = z.object({
   enabled: z.boolean().default(true),
-  threshold: z.number().finite().min(0.1).max(4).default(1),
+  threshold: zoomScale.default(1),
   typography: TypographySchema.optional(),
   appearance: ZoneAppearanceSchema.optional(),
-  labels: z.array(ZoneSchema).max(200).default([]).refine(labels => new Set(labels.map(zone => zone.id)).size === labels.length, 'Duplicate zone IDs'),
+  labels: z.array(PublishedZoneSchema).max(200).default([]).refine(uniqueIds, 'Duplicate zone IDs'),
 })
-export type Zone = z.infer<typeof ZoneSchema>
-export function zoneTitle(zone: Zone, locale: string, defaultLocale: string): string {
+
+/** Zone categories live in the admin; publishing resolves them into the zones. */
+export const ZoneCategorySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1).max(80),
+  visible: z.boolean().default(true),
+  appearance: ZoneAppearanceOverrideSchema.optional(),
+  /** Zoom (1 = whole map) up to which visitors see the zones of this category. */
+  hideAtZoom: zoomScale.optional(),
+})
+export const EditorZoneSchema = ZoneSchema.extend({
+  categoryId: z.string().min(1).optional(),
+  appearanceOverride: ZoneAppearanceOverrideSchema.optional(),
+})
+/** Zone settings of the admin: the published shape plus categories. */
+export const EditorZoneSettingsSchema = ZoneSettingsSchema.extend({
+  categories: z.array(ZoneCategorySchema).max(50).optional().refine(categories => !categories || uniqueIds(categories), 'Duplicate zone category IDs'),
+  labels: z.array(EditorZoneSchema).max(200).default([]).refine(uniqueIds, 'Duplicate zone IDs'),
+})
+export type ZoneCategory = z.infer<typeof ZoneCategorySchema>
+export type Zone = z.infer<typeof EditorZoneSchema>
+export type PublishedZone = z.infer<typeof PublishedZoneSchema>
+export type ZoneSettings = z.infer<typeof EditorZoneSettingsSchema>
+export type PublishedZoneSettings = z.infer<typeof ZoneSettingsSchema>
+/** Admin or published zone settings; both resolve to the published shape. */
+export type AnyZoneSettings = Omit<PublishedZoneSettings, 'labels'> & {
+  categories?: ZoneCategory[]
+  labels: Array<PublishedZone & { categoryId?: string }>
+}
+export const DEFAULT_ZONES: ZoneSettings = { enabled: true, threshold: 1, labels: [] }
+
+export function zoneTitle(zone: Pick<Zone, 'title' | 'translations'>, locale: string, defaultLocale: string): string {
   return (locale !== defaultLocale ? zone.translations[locale]?.trim() : '') || zone.title || 'Unbenannte Zone'
 }
-export type ZoneSettings = z.infer<typeof ZoneSettingsSchema>
-export const DEFAULT_ZONES: ZoneSettings = { enabled: true, threshold: 1, labels: [] }
-export function zoneAppearance(settings: ZoneSettings | undefined) {
+export function zoneAppearance(settings: Pick<AnyZoneSettings, 'appearance' | 'labels'> | undefined) {
   return settings?.appearance ?? ZoneAppearanceSchema.parse(settings?.labels[0] ?? {})
 }
-export function showZones(settings: ZoneSettings | undefined, zoomScale: number): boolean {
-  return Boolean(settings?.enabled && settings.labels.some(zone => zone.visible && zone.title.trim()) && zoomScale <= settings.threshold)
+export function zoneCategory(settings: Pick<AnyZoneSettings, 'categories'> | undefined, zone: { categoryId?: string }): ZoneCategory | undefined {
+  return zone.categoryId ? settings?.categories?.find(category => category.id === zone.categoryId) : undefined
+}
+/** Admin view: shared appearance, then the category, then the zone's own changes. */
+export function effectiveZoneAppearance(settings: ZoneSettings | undefined, zone: Zone) {
+  return { ...zoneAppearance(settings), ...zoneCategory(settings, zone)?.appearance, ...zone.appearanceOverride }
+}
+/** Visible for visitors: the zone itself and its category are switched on. */
+export function zoneShown(settings: Pick<AnyZoneSettings, 'categories'> | undefined, zone: { visible: boolean; categoryId?: string }): boolean {
+  return zone.visible && zoneCategory(settings, zone)?.visible !== false
+}
+
+/**
+ * The published shape: categories stay in the admin; their visibility,
+ * appearance and hideAtZoom are written into each zone. Published settings
+ * pass through unchanged.
+ */
+export function publishedZoneSettings(settings: AnyZoneSettings): PublishedZoneSettings {
+  const { categories: _categories, labels, ...shared } = settings
+  void _categories
+  return {
+    ...shared,
+    labels: labels.map(({ categoryId, appearanceOverride, hideAtZoom, ...zone }) => {
+      const category = zoneCategory(settings, { categoryId })
+      const appearance = { ...category?.appearance, ...appearanceOverride }
+      const hideAt = category?.hideAtZoom ?? hideAtZoom
+      return {
+        ...zone,
+        visible: zoneShown(settings, { visible: zone.visible, categoryId }),
+        ...(Object.keys(appearance).length ? { appearanceOverride: appearance } : {}),
+        ...(hideAt !== undefined ? { hideAtZoom: hideAt } : {}),
+      }
+    }),
+  }
+}
+
+/** Appearance of a published zone. */
+export function publishedZoneAppearance(settings: Pick<PublishedZoneSettings, 'appearance' | 'labels'> | undefined, zone: PublishedZone) {
+  return { ...zoneAppearance(settings), ...zone.appearanceOverride }
+}
+/** Zoom up to which a published zone is shown. */
+export function zoneHideAt(settings: Pick<PublishedZoneSettings, 'threshold'> | undefined, zone: Pick<PublishedZone, 'hideAtZoom'>): number {
+  return zone.hideAtZoom ?? settings?.threshold ?? 1
+}
+/** Whether visitors see this published zone at the given zoom scale (1 = whole map). */
+export function zoneVisibleAt(settings: PublishedZoneSettings | undefined, zone: PublishedZone, zoomScale: number): boolean {
+  return Boolean(settings?.enabled && zone.visible && zone.title.trim() && zoomScale <= zoneHideAt(settings, zone))
+}
+/** Whether any zone is shown at the given zoom scale. */
+export function showZones(settings: AnyZoneSettings | undefined, zoomScale: number): boolean {
+  if (!settings) return false
+  const published = publishedZoneSettings(settings)
+  return published.labels.some(zone => zoneVisibleAt(published, zone, zoomScale))
+}
+/**
+ * Whether the points of a category are shown at the given zoom scale. With
+ * showAtZoom they appear from that zoom on; without it they appear once the
+ * shared zone switch has passed (the behaviour before zoom per category).
+ */
+export function pointsVisibleAt(settings: AnyZoneSettings | undefined, showAtZoom: number | undefined, zoomScale: number): boolean {
+  if (showAtZoom !== undefined) return zoomScale >= showAtZoom
+  if (!settings?.enabled || zoomScale > settings.threshold) return true
+  const published = publishedZoneSettings(settings)
+  return !published.labels.some(zone => zone.visible && zone.title.trim())
+}
+/** Zoom scales at which something switches; a map only needs to react when one is crossed. */
+export function zoomBreakpoints(settings: AnyZoneSettings | undefined, showAtZooms: ReadonlyArray<number | undefined>): number[] {
+  const published = settings ? publishedZoneSettings(settings) : undefined
+  const values = [published?.threshold, ...(published?.labels.map(zone => zoneHideAt(published, zone)) ?? []), ...showAtZooms]
+  return [...new Set(values.filter((value): value is number => value !== undefined))].sort((a, b) => a - b)
 }

@@ -1,23 +1,31 @@
 import type { Map as LeafletMap } from 'leaflet'
-import { showZones, type ZoneSettings } from '../domain/zones'
 
-/** Pinch/flyTo emit continuous zoom events; CSS wheel/button zooms only emit
- * their target, so sample the rendered background during that transition. */
-export function observeZoneVisibility(
+/** Which side of every breakpoint a zoom scale is on; equal counts as its own side. */
+export function zoomBand(breakpoints: readonly number[], scale: number): string {
+  return breakpoints.map(point => scale < point ? 'l' : scale > point ? 'g' : 'e').join('')
+}
+
+/**
+ * Reports the zoom scale (1 = whole map) whenever it crosses one of the
+ * breakpoints, where a zone or a point category appears or disappears.
+ * Pinch/flyTo emit continuous zoom events; CSS wheel/button zooms only emit
+ * their target, so sample the rendered background during that transition.
+ */
+export function observeZoomBands(
   map: Pick<LeafletMap, 'on' | 'off' | 'getZoom'>,
-  settings: ZoneSettings | undefined,
+  breakpoints: readonly number[],
   getFitZoom: () => number,
   getRenderedScale: () => number | undefined,
-  onChange: (visible: boolean) => void,
+  onChange: (scale: number) => void,
 ) {
-  let visible: boolean | undefined
+  let band: string | undefined
   let frame = 0
   let animating = false
   const publish = (scale: number) => {
-    const next = showZones(settings, scale)
-    if (next === visible) return
-    visible = next
-    onChange(next)
+    const next = zoomBand(breakpoints, scale)
+    if (next === band) return
+    band = next
+    onChange(scale)
   }
   const sync = () => {
     if (!animating) publish(2 ** (map.getZoom() - getFitZoom()))

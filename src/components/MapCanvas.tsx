@@ -34,11 +34,11 @@ import { hasZooInfo, zooInfo } from './zoo-info';
 import 'leaflet/dist/leaflet.css';
 import './map-canvas.css';
 import { useMapFont } from './useMapFont';
-import { showZones, zoneAppearance, zoneTitle } from '../domain/zones';
+import { pointsVisibleAt, publishedZoneAppearance, showZones, zoneHideAt, zoneTitle, zoneVisibleAt, zoomBreakpoints, type PublishedZone } from '../domain/zones';
 
 import type { VisitorMap } from '../data/visitor-map';
 import { useDialogFocus } from '../hooks/useDialogFocus';
-import { observeZoneVisibility } from './zone-visibility';
+import { observeZoomBands } from './zone-visibility';
 import { finishTouchZoomImmediately } from './touch-zoom';
 import { observeCompass, VISITOR_FOCUS_SCALE } from './visitor-location';
 
@@ -451,6 +451,9 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
   const fitZoomRef = useRef<number | null>(null);
   const markersRef = useRef(new Map<string, L.Marker>());
   const markerSignaturesRef = useRef(new Map<string, string>());
+  const zoneMarkersRef = useRef<Array<{ marker: L.Marker; zone: PublishedZone }>>([]);
+  const zoomScaleRef = useRef(1);
+  const applyZoomVisibilityRef = useRef<() => void>(() => {});
   const renderLocale = visitorLocale;
   const categories = useMemo(() => sourceCategories.map(category => localizeCategory(category, renderLocale, defaultLocale)), [sourceCategories, renderLocale, defaultLocale]);
   const items = useMemo(() => sourceItems.map(item => localizeItem(item, renderLocale, defaultLocale)), [sourceItems, renderLocale, defaultLocale]);
@@ -464,6 +467,25 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
   const showInfoButton = Boolean(info && hasZooInfo(info, Boolean(entranceItemId)));
   const panelOpen = clientDetailsOpen || clientEventsOpen || clientInfoOpen;
   const closePanels = () => { setClientDetailsOpen(false); setClientEventsOpen(false); setClientInfoOpen(false); setClientPreviewItemId(null); };
+  // Every zone and every point category has its own zoom range. Markers stay in
+  // place and only switch visibility when a range limit is crossed.
+  applyZoomVisibilityRef.current = () => {
+    const scale = zoomScaleRef.current;
+    const zones = mapSettings.zones;
+    const itemsById = new Map(items.map(item => [item.id, item]));
+    const show = (element: HTMLElement | undefined, shown: boolean) => {
+      if (!element) return;
+      element.style.visibility = shown ? '' : 'hidden';
+      element.inert = !shown;
+      element.setAttribute('aria-hidden', String(!shown));
+    };
+    for (const [id, marker] of markersRef.current) {
+      const category = categoriesById.get(itemsById.get(id)?.categoryId ?? '');
+      show(marker.getElement(), pointsVisibleAt(zones, category?.showAtZoom, scale));
+    }
+    for (const { marker, zone } of zoneMarkersRef.current) show(marker.getElement(), zoneVisibleAt(zones, zone, scale));
+    setZonesVisible(showZones(zones, scale));
+  };
   useDialogFocus(panelOpen, closePanels);
 
   useEffect(() => {
@@ -600,20 +622,16 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
     applyMapViewSettings(map, bounds, backgroundWidth, backgroundHeight, mapSettings, [14, 14]);
     const fitZoom = () => unconstrainedFitZoom(map, bounds, [14, 14]);
     const background = containerRef.current?.querySelector<HTMLElement>('.map-canvas__background');
-    return observeZoneVisibility(map, mapSettings.zones, fitZoom,
+    const breakpoints = zoomBreakpoints(mapSettings.zones, sourceCategories.map(category => category.showAtZoom));
+    return observeZoomBands(map, breakpoints, fitZoom,
       () => background ? background.getBoundingClientRect().width / (backgroundWidth * 2 ** fitZoom()) : undefined,
-      (visible) => {
-        // Existing markers continue following Leaflet's animation in both panes.
-        // Only visibility changes at the threshold; no marker creation on a zoom frame.
-        for (const [name, shown] of [['visitorZones', visible], ['visitorMarkers', !visible]] as const) {
-          const pane = map.getPane(name)!;
-          pane.style.visibility = shown ? 'visible' : 'hidden';
-          pane.inert = !shown;
-          pane.setAttribute('aria-hidden', String(!shown));
-        }
-        setZonesVisible(visible);
+      (scale) => {
+        // Existing markers continue following Leaflet's animation; only their
+        // visibility changes at a range limit, never their creation.
+        zoomScaleRef.current = scale;
+        applyZoomVisibilityRef.current();
       });
-  }, [mapSettings, backgroundWidth, backgroundHeight, backgroundUrl, raster]);
+  }, [mapSettings, sourceCategories, backgroundWidth, backgroundHeight, backgroundUrl, raster]);
 
   useEffect(() => {
     const map = mapRef.current!;
@@ -647,6 +665,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
       if (ids.has(id)) continue;
       marker.remove(); markersRef.current.delete(id); markerSignaturesRef.current.delete(id);
     }
+    applyZoomVisibilityRef.current();
   }, [items, categoriesById, hiddenVisitorCategoryIds, getItemIconUrl, backgroundWidth, backgroundHeight]);
 
   useEffect(() => {
@@ -655,8 +674,9 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
 
   useEffect(() => {
     const map = mapRef.current!;
-    const appearance = zoneAppearance(mapSettings.zones);
-    const markers = (mapSettings.zones?.labels ?? []).filter(zone => zone.visible && zone.title.trim()).map(zone => {
+    const zones = mapSettings.zones;
+    const markers = (zones?.labels ?? []).filter(zone => zone.visible && zone.title.trim()).map(zone => {
+      const appearance = publishedZoneAppearance(zones, zone);
       const label = document.createElement('span');
       label.className = 'map-zone-label';
       label.textContent = zoneTitle(zone, visitorLocale, defaultLocale);
@@ -669,7 +689,8 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
       marker.getElement()?.setAttribute('aria-label', label.textContent);
       marker.on('click', () => {
         const fit = unconstrainedFitZoom(map, boundsRef.current!, [14, 14]);
-        const threshold = fit + Math.log2(mapSettings.zones?.threshold ?? 1);
+        // Zoom past this zone's own limit and the shared switch, so the zone gives way to the points.
+        const threshold = fit + Math.log2(Math.max(zones?.threshold ?? 1, zoneHideAt(zones, zone)));
         const snap = L.Browser.any3d ? map.options.zoomSnap || .25 : 1;
         const iconsZoom = (Math.floor(threshold / snap) + 1) * snap;
         if (map.getMaxZoom() < iconsZoom) map.setMaxZoom(iconsZoom);
@@ -678,9 +699,11 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
         const destination = clampFocusCenter(map, marker.getLatLng(), zoom, L.latLngBounds(limits.southWest, limits.northEast));
         map.flyTo(destination, zoom, { duration: .275, easeLinearity: .25, animate: !matchMedia('(prefers-reduced-motion: reduce)').matches });
       });
-      return marker;
+      return { marker, zone };
     });
-    return () => { markers.forEach(marker => marker.remove()); };
+    zoneMarkersRef.current = markers;
+    applyZoomVisibilityRef.current();
+    return () => { markers.forEach(({ marker }) => marker.remove()); zoneMarkersRef.current = []; };
   }, [mapSettings, visitorLocale, defaultLocale, zoneFontFamily, backgroundWidth, backgroundHeight]);
 
   useEffect(() => {
@@ -742,7 +765,9 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
       safeDimension(backgroundHeight),
     );
     const fitZoom = boundsRef.current ? map.getBoundsZoom(boundsRef.current) : map.getZoom();
-    const destinationZoom = Math.min(map.getMaxZoom(), Math.max(map.getZoom(), fitZoom + 1.35, mapSettings.zones?.enabled ? fitZoom + Math.log2(mapSettings.zones.threshold) + .25 : -Infinity));
+    // Far enough in for the point's category to be shown.
+    const showAt = categoriesById.get(item.categoryId)?.showAtZoom ?? (mapSettings.zones?.enabled ? mapSettings.zones.threshold : undefined);
+    const destinationZoom = Math.min(map.getMaxZoom(), Math.max(map.getZoom(), fitZoom + 1.35, showAt !== undefined ? fitZoom + Math.log2(showAt) + .25 : -Infinity));
     const limits = navigationLimitPoints(
       safeDimension(backgroundWidth),
       safeDimension(backgroundHeight),
