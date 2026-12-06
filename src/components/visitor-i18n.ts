@@ -9,5 +9,18 @@ const copy = {
   da: { language: 'Sprog', close: 'Luk', more: 'Flere oplysninger →', noDescription: 'Ingen beskrivelse tilgængelig.', programme: 'Zoo-program', events: 'Arrangementer', showOnMap: 'Vis på kortet', noEvents: 'Ingen arrangementer', noEventsText: 'Der er ingen offentliggjorte arrangementer i øjeblikket.', nextEvent: 'Næste arrangement', clock: '', searchLabel: 'Søg på kortet', searchPlaceholder: 'Søg efter et dyr eller sted …', clearSearch: 'Ryd søgning', searchResults: 'Søgeresultater', noSearchResults: 'Ingen matchende steder fundet.', categories: 'Kategorier', myLocation: 'Min placering' },
 } as const
 
-export type VisitorCopy = { [K in keyof typeof copy.de]: string }
-export function visitorCopy(locale: string): VisitorCopy { return copy[locale as keyof typeof copy] ?? copy.de }
+const infoCopy = {
+  de: { zooInfo: 'Zoo-Info', showZooInfo: 'Infos zum Zoo anzeigen', closeZooInfo: 'Zoo-Info schließen', openingHours: 'Öffnungszeiten', tickets: 'Tickets kaufen', website: 'Website', contact: 'Kontakt', entrance: 'Eingang', showEntrance: 'Eingang auf der Karte zeigen', imprint: 'Impressum', privacy: 'Datenschutz' },
+  en: { zooInfo: 'Zoo info', showZooInfo: 'Show zoo information', closeZooInfo: 'Close zoo info', openingHours: 'Opening hours', tickets: 'Buy tickets', website: 'Website', contact: 'Contact', entrance: 'Entrance', showEntrance: 'Show entrance on map', imprint: 'Legal notice', privacy: 'Privacy policy' },
+  nl: { zooInfo: 'Zoo-info', showZooInfo: 'Informatie over de zoo tonen', closeZooInfo: 'Zoo-info sluiten', openingHours: 'Openingstijden', tickets: 'Tickets kopen', website: 'Website', contact: 'Contact', entrance: 'Ingang', showEntrance: 'Ingang op de kaart tonen', imprint: 'Colofon', privacy: 'Privacybeleid' },
+  pl: { zooInfo: 'Informacje o zoo', showZooInfo: 'Pokaż informacje o zoo', closeZooInfo: 'Zamknij informacje o zoo', openingHours: 'Godziny otwarcia', tickets: 'Kup bilety', website: 'Strona internetowa', contact: 'Kontakt', entrance: 'Wejście', showEntrance: 'Pokaż wejście na mapie', imprint: 'Nota prawna', privacy: 'Polityka prywatności' },
+  fr: { zooInfo: 'Infos zoo', showZooInfo: 'Afficher les informations du zoo', closeZooInfo: 'Fermer les infos du zoo', openingHours: 'Horaires d’ouverture', tickets: 'Acheter des billets', website: 'Site web', contact: 'Contact', entrance: 'Entrée', showEntrance: 'Afficher l’entrée sur la carte', imprint: 'Mentions légales', privacy: 'Confidentialité' },
+  es: { zooInfo: 'Info del zoo', showZooInfo: 'Mostrar información del zoo', closeZooInfo: 'Cerrar info del zoo', openingHours: 'Horario', tickets: 'Comprar entradas', website: 'Sitio web', contact: 'Contacto', entrance: 'Entrada', showEntrance: 'Mostrar la entrada en el mapa', imprint: 'Aviso legal', privacy: 'Privacidad' },
+  it: { zooInfo: 'Info zoo', showZooInfo: 'Mostra informazioni sullo zoo', closeZooInfo: 'Chiudi info zoo', openingHours: 'Orari di apertura', tickets: 'Acquista biglietti', website: 'Sito web', contact: 'Contatti', entrance: 'Ingresso', showEntrance: 'Mostra l’ingresso sulla mappa', imprint: 'Note legali', privacy: 'Privacy' },
+  da: { zooInfo: 'Zoo-info', showZooInfo: 'Vis information om zoo', closeZooInfo: 'Luk zoo-info', openingHours: 'Åbningstider', tickets: 'Køb billetter', website: 'Hjemmeside', contact: 'Kontakt', entrance: 'Indgang', showEntrance: 'Vis indgangen på kortet', imprint: 'Juridisk information', privacy: 'Privatlivspolitik' },
+} as const
+
+export type VisitorCopy = { [K in keyof typeof copy.de | keyof typeof infoCopy.de]: string }
+export function visitorCopy(locale: string): VisitorCopy {
+  return { ...(copy[locale as keyof typeof copy] ?? copy.de), ...(infoCopy[locale as keyof typeof infoCopy] ?? infoCopy.de) }
+}

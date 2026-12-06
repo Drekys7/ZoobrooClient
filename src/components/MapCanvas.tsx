@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { createBackgroundOutline } from './background-outline';
-import { CalendarClock, LocateFixed, Minus, Plus } from 'lucide-react';
+import { CalendarClock, Info, LocateFixed, Minus, Plus } from 'lucide-react';
 import {
   categoryIconScale,
   categoryIconContentScale,
@@ -29,6 +29,8 @@ import { PhoneGroupPreview } from './PhoneGroupPreview';
 import { nextVisibleEventOccurrence, PhoneEventPanel } from './PhoneEventPanel';
 import { PhoneMapSearch } from './PhoneMapSearch';
 import { visitorCopy } from './visitor-i18n';
+import { ZooInfoPanel } from './ZooInfoPanel';
+import { hasZooInfo, zooInfo } from './zoo-info';
 import 'leaflet/dist/leaflet.css';
 import './map-canvas.css';
 import { useMapFont } from './useMapFont';
@@ -420,7 +422,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
   const { raster, backgroundUrl, backgroundWidth, backgroundHeight, backgroundColor, mapSettings,
     items: sourceItems, categories: sourceCategories, events: sourceEvents, defaultLocale,
     enabledLocales, assetUrls: fontAssetUrls, getItemIconUrl, getItemImageUrl, getItemImageUrls,
-    getCategoryIconUrl: resolveCategoryIconUrl, getFactIconUrl, visitorPosition } = data;
+    getCategoryIconUrl: resolveCategoryIconUrl, getFactIconUrl, visitorPosition, profile } = data;
   const visitorX = visitorPosition?.x, visitorY = visitorPosition?.y;
   const phonePreview = true;
   const ariaLabel = 'Interaktive Zoo-Karte';
@@ -431,6 +433,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
   const [clientMemberId, setClientMemberId] = useState<string | null>(null);
   const [clientDetailsOpen, setClientDetailsOpen] = useState(false);
   const [clientEventsOpen, setClientEventsOpen] = useState(false);
+  const [clientInfoOpen, setClientInfoOpen] = useState(false);
   const [eventClock, setEventClock] = useState(() => new Date());
   const [visitorLocale, setVisitorLocale] = useState(() => {
     let saved: string | null = null;
@@ -456,8 +459,12 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
   const clientCopy = visitorCopy(visitorLocale);
   const currentRef = useRef(data);
   currentRef.current = data;
-  const closePanels = () => { setClientDetailsOpen(false); setClientEventsOpen(false); setClientPreviewItemId(null); };
-  useDialogFocus(clientDetailsOpen || clientEventsOpen, closePanels);
+  const info = useMemo(() => profile ? zooInfo(profile, visitorLocale, defaultLocale) : null, [profile, visitorLocale, defaultLocale]);
+  const entranceItemId = info?.mainEntranceItemId && items.some(item => item.visible && item.id === info.mainEntranceItemId) ? info.mainEntranceItemId : null;
+  const showInfoButton = Boolean(info && hasZooInfo(info, Boolean(entranceItemId)));
+  const panelOpen = clientDetailsOpen || clientEventsOpen || clientInfoOpen;
+  const closePanels = () => { setClientDetailsOpen(false); setClientEventsOpen(false); setClientInfoOpen(false); setClientPreviewItemId(null); };
+  useDialogFocus(panelOpen, closePanels);
 
   useEffect(() => {
     document.documentElement.lang = visitorLocale;
@@ -753,6 +760,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
     map.flyTo(destination, destinationZoom, { animate: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 0.55, easeLinearity: 0.25 });
 
     setClientEventsOpen(false);
+    setClientInfoOpen(false);
     const choosingGroupEntry = openGroupEntry && Boolean(item.members?.length);
     setClientPreviewItemId(suppressCoveredPreview && !choosingGroupEntry && quickPreviewWouldCoverPoint(targetScreenPoint, map.getSize()) ? null : item.id);
     setClientMemberId(choosingGroupEntry || item.id !== itemId ? itemId : null);
@@ -857,7 +865,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
 
         {phonePreview ? (
             <>
-            {!clientDetailsOpen && !clientEventsOpen ? (
+            {!panelOpen ? (
               <>
                 <PhoneMapSearch
                   items={items}
@@ -891,6 +899,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
               onClick={() => {
                 setClientPreviewItemId(null);
                 setClientDetailsOpen(false);
+                setClientInfoOpen(false);
                 setClientEventsOpen(true);
               }}
             >
@@ -964,9 +973,29 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
             onClose={() => setClientEventsOpen(false)}
           />
         ) : null}
+
+        {phonePreview && clientInfoOpen && info ? (
+          <ZooInfoPanel
+            info={info}
+            locale={visitorLocale}
+            onShowEntrance={entranceItemId ? () => focusClientItem(entranceItemId) : undefined}
+            onClose={() => setClientInfoOpen(false)}
+          />
+        ) : null}
       </div>
 
-      {!clientDetailsOpen && !clientEventsOpen && <div className="visitor-zoom" role="group" aria-label={visitorLocale === 'de' ? 'Kartenzoom' : 'Map zoom'}>
+      {!panelOpen && showInfoButton && <button
+        type="button"
+        className="visitor-info__toggle"
+        aria-label={clientCopy.showZooInfo}
+        title={clientCopy.zooInfo}
+        aria-expanded={clientInfoOpen}
+        onClick={() => { setClientPreviewItemId(null); setClientDetailsOpen(false); setClientEventsOpen(false); setClientInfoOpen(true); }}
+      >
+        <Info size={20} strokeWidth={1.9} aria-hidden="true" />
+      </button>}
+
+      {!panelOpen && <div className="visitor-zoom" role="group" aria-label={visitorLocale === 'de' ? 'Kartenzoom' : 'Map zoom'}>
         <button aria-label={visitorLocale === 'de' ? 'Vergrößern' : 'Zoom in'} onClick={() => mapRef.current?.zoomIn(.5)}><Plus size={19}/></button>
         <button aria-label={visitorLocale === 'de' ? 'Verkleinern' : 'Zoom out'} onClick={() => mapRef.current?.zoomOut(.5)}><Minus size={19}/></button>
       </div>}
