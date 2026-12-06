@@ -22,6 +22,14 @@ export interface MapRepository {
   getSnapshot(manifest: MapManifest, signal: AbortSignal): Promise<PreparedMap>
   subscribe?(onChange: () => void): () => void
 }
+/** The address has no published map (unknown zoo or nothing published yet). */
+export class MapNotFoundError extends Error {
+  constructor(url: string) {
+    super(`No published map at ${url}`)
+    this.name = 'MapNotFoundError'
+  }
+}
+
 export function httpUrl(value: string, base: string): string {
   const url = new URL(value, base)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Unsupported asset URL')
@@ -45,6 +53,8 @@ export class HttpMapRepository implements MapRepository {
   }
   async getManifest(signal: AbortSignal) {
     const response = await this.fetcher(this.manifestUrl, { signal, cache: 'no-cache' })
+    // Firebase Storage answers 404 for a missing object and 403 where no published file may exist.
+    if (response.status === 404 || response.status === 403) throw new MapNotFoundError(this.manifestUrl)
     if (!response.ok) throw new Error(`Manifest: HTTP ${response.status}`)
     const manifest = ManifestSchema.parse(await response.json())
     const base = response.url || this.manifestUrl
