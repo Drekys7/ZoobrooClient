@@ -2,5 +2,9 @@ node_modules/
 dist/
 .env*
 !.env.example
+!.env.hosting
+!.env.emulators
+.firebase/
+*-debug.log
 *.local
 artifacts/

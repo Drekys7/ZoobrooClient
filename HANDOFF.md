@@ -55,6 +55,14 @@
 
 ## 2. Текущая задача
 
+**07.12.2026, НЕ ЗАКОММИЧЕНО: хостинг карты (шаг 8 плана Firebase, вместе с админкой).** Выкладка — за владельцем по `docs/DEPLOYMENT.md` админки.
+- `firebase.json`: цель `map` (`.firebaserc`: сайт `zoobros-dev`, для эмулятора `demo-zoobros`), `predeploy: npm run build:hosting`, rewrite `**` → `/index.html`, `trailingSlash: false`, заголовки (всё `no-cache` + `nosniff`/`Referrer-Policy`, `/assets/**` на год `immutable`, `/pwa/**` сутки, старые правила `/data/**` сохранены); эмулятор Hosting на 5003 со своими портами hub/logging (не конфликтует с эмуляторами админки).
+- `.env.hosting` (`VITE_STORAGE_BUCKET=zoobros-dev.firebasestorage.app`) и `.env.emulators` (бакет и API эмулятора) коммитятся (исключения в `.gitignore`). Скрипты: `build:hosting`, `build:emulators`, `dev:emulators` (5176), `deploy:map` (`npx firebase-tools@15`, отдельной зависимости нет).
+- `vite.config.ts`: в режиме Storage плагин удаляет `dist/data` (комплектная карта не выкладывается).
+- README: два режима сборки.
+- Проверено: production-подобная сборка (`build:emulators`) на эмуляторе Hosting показывает опубликованную в эмуляторах карту по `/testzoo-nord`; rewrites отдают `index.html`. 110 тестов, `tsc`.
+- **Не проверено:** заголовки кэша (эмулятор Hosting их не применяет), сервис-воркер (встроенный браузер Claude Desktop не регистрирует воркеры вообще) — проверить на реальном хостинге в обычном браузере.
+
 **07.12.2026, закоммичено и запушено (`49049ee`, в админке `0e096c9`): карта по адресу `/{slug}` из Firebase (шаг 7 плана Firebase, вместе с админкой).**
 - `src/data/map-source.ts` — откуда грузить карту: `VITE_MAP_MANIFEST_URL` (явный манифест) → иначе при `VITE_STORAGE_BUCKET` slug из первого сегмента адреса → `maps/{slug}/manifest.json` в Firebase Storage (`VITE_STORAGE_API` — только для эмулятора, `http://127.0.0.1:9199`) → иначе комплектный снимок `public/data` (разработка). На корне `/` открывается последний зоопарк (`localStorage` `zoobroo:last-zoo`, адрес меняется через `history.replaceState`), без него — экран «Scanne den QR-Code». Неверный адрес (`/kein_zoo`, зарезервированные `data`, `assets`, …) и манифест 404/403 → экран «Karte nicht gefunden» (`MapNotFoundError` в `map-repository.ts`; есть кэш этого зоопарка — показывается он). Список зарезервированных slug совпадает с `RESERVED_SLUGS` админки.
 - `App.tsx` принимает `source`/`repository` (для тестов). `vite.config.ts`: при `VITE_STORAGE_BUCKET` база `/` (иначе `./`) и без предзагрузки комплектной карты (`zooPwa(storageMode)`). `sw.js`: манифесты и `map.json` из Storage — NetworkFirst (`zoobroo-storage-map-data-v1`); тайлы и медиа из Storage — кросс-доменные `<img>`, их кэширует HTTP-кэш браузера (`immutable`), не воркер — офлайн для них слабее, чем для комплектной карты. `pwa.ts` прогревает манифест текущего источника. `.env.example` описывает переменные.
@@ -126,6 +134,9 @@
 ## 7. Журнал сессий
 
 Новые записи сверху. 2–5 строк: что сделано, что осталось, где остановились.
+
+### 07.12.2026 (из сессии админки, шаг 8)
+- Конфиг Firebase Hosting для карты, режимы сборки `hosting`/`emulators`, сборка без комплектной карты. Проверено на эмуляторе Hosting. Не закоммичено, не выложено.
 
 ### 07.12.2026 (из сессии админки, шаг 7)
 - Карта по адресу `/{slug}` из Firebase Storage, экраны «нет зоопарка» / «не найдено», последний зоопарк на корне, база `/` и кэш воркера для Storage. 110 тестов, сборки зелёные, проверено в браузере на эмуляторах. Закоммичено и запушено `49049ee`.

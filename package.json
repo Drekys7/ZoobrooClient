@@ -6,6 +6,10 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5174",
     "build": "tsc -b && vite build",
+    "build:hosting": "tsc -b && vite build --mode hosting",
+    "build:emulators": "tsc -b && vite build --mode emulators",
+    "dev:emulators": "vite --host 127.0.0.1 --port 5176 --mode emulators",
+    "deploy:map": "npx --yes firebase-tools@15 deploy --only hosting:map",
     "preview": "vite preview --host 127.0.0.1 --port 4174",
     "preview:lan": "vite preview --host 0.0.0.0 --port 4174 --strictPort",
     "test": "vitest run",

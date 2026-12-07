@@ -1,16 +1,28 @@
 {
-  "hosting": {
-    "public": "dist",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
-    "headers": [
-      { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
-      { "source": "/manifest.webmanifest", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "Content-Type", "value": "application/manifest+json" }] },
-      { "source": "/data/manifest.json", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
-      { "source": "/index.html", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
-      { "source": "/assets/**", "headers": [{ "key": "Cache-Control", "value": "public,max-age=31536000,immutable" }] },
-      { "source": "/data/media/**", "headers": [{ "key": "Cache-Control", "value": "public,max-age=31536000,immutable" }] },
-      { "source": "/data/rasters/**", "headers": [{ "key": "Cache-Control", "value": "public,max-age=31536000,immutable" }] },
-      { "source": "/data/versions/**", "headers": [{ "key": "Cache-Control", "value": "public,max-age=31536000,immutable" }] }
-    ]
+  "hosting": [
+    {
+      "target": "map",
+      "public": "dist",
+      "predeploy": ["npm run build:hosting"],
+      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+      "trailingSlash": false,
+      "rewrites": [{ "source": "**", "destination": "/index.html" }],
+      "headers": [
+        { "source": "**", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "X-Content-Type-Options", "value": "nosniff" }, { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }] },
+        { "source": "/manifest.webmanifest", "headers": [{ "key": "Content-Type", "value": "application/manifest+json" }] },
+        { "source": "/assets/**", "headers": [{ "key": "Cache-Control", "value": "public,max-age=31536000,immutable" }] },
+        { "source": "/pwa/**", "headers": [{ "key": "Cache-Control", "value": "public,max-age=86400" }] },
+        { "source": "/data/media/**", "headers": [{ "key": "Cache-Control", "value": "public,max-age=31536000,immutable" }] },
+        { "source": "/data/rasters/**", "headers": [{ "key": "Cache-Control", "value": "public,max-age=31536000,immutable" }] },
+        { "source": "/data/versions/**", "headers": [{ "key": "Cache-Control", "value": "public,max-age=31536000,immutable" }] }
+      ]
+    }
+  ],
+  "emulators": {
+    "singleProjectMode": true,
+    "hosting": { "host": "127.0.0.1", "port": 5003 },
+    "hub": { "host": "127.0.0.1", "port": 4410 },
+    "logging": { "host": "127.0.0.1", "port": 4510 },
+    "ui": { "enabled": false }
   }
 }
