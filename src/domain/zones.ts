@@ -147,6 +147,24 @@ export function pointsVisibleAt(settings: AnyZoneSettings | undefined, showAtZoo
   const published = publishedZoneSettings(settings)
   return !published.labels.some(zone => zone.visible && zone.title.trim())
 }
+/** Screen box of a rendered zone label in pixels. */
+export type ZoneLabelBox = { id: string; left: number; top: number; right: number; bottom: number }
+/**
+ * Labels to hide because they would cover a label shown before them: the list order is the
+ * priority (earlier zones win). Labels without a size (not rendered) are neither hidden nor in the way.
+ */
+export function overlappingZoneLabels(boxes: readonly ZoneLabelBox[], gap = 4): Set<string> {
+  const kept: ZoneLabelBox[] = []
+  const hidden = new Set<string>()
+  for (const box of boxes) {
+    if (box.right <= box.left || box.bottom <= box.top) continue
+    const covers = kept.some(other => box.left < other.right + gap && box.right + gap > other.left && box.top < other.bottom + gap && box.bottom + gap > other.top)
+    if (covers) hidden.add(box.id)
+    else kept.push(box)
+  }
+  return hidden
+}
+
 /** Zoom scales at which something switches; a map only needs to react when one is crossed. */
 export function zoomBreakpoints(settings: AnyZoneSettings | undefined, showAtZooms: ReadonlyArray<number | undefined>): number[] {
   const published = settings ? publishedZoneSettings(settings) : undefined

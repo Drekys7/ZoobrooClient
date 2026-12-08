@@ -1,6 +1,6 @@
 import L from 'leaflet'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ZoneSettingsSchema, pointsVisibleAt, showZones, zoneVisibleAt, zoomBreakpoints } from '../domain/zones'
+import { ZoneSettingsSchema, overlappingZoneLabels, pointsVisibleAt, showZones, zoneVisibleAt, zoomBreakpoints } from '../domain/zones'
 import { observeZoomBands, zoomBand } from './zone-visibility'
 
 const settings = ZoneSettingsSchema.parse({ threshold: 1.5, labels: [{ id: 'forest', title: 'Forest', position: { x: .5, y: .5 } }] })
@@ -107,5 +107,12 @@ describe('zoom ranges per zone and point category', () => {
     const [forest] = settings.labels
     expect([zoneVisibleAt(settings, forest!, 1.5), zoneVisibleAt(settings, forest!, 1.6)]).toEqual([true, false])
     expect([pointsVisibleAt(settings, undefined, 1.5), pointsVisibleAt(settings, undefined, 1.6)]).toEqual([false, true])
+  })
+})
+
+describe('zone labels that cover each other', () => {
+  it('keeps the earlier zone and hides labels that would cover it', () => {
+    const box = (id: string, left: number, top: number) => ({ id, left, top, right: left + 100, bottom: top + 20 })
+    expect([...overlappingZoneLabels([box('takamanda', 0, 0), box('samburu', 50, 10), box('manitoba', 0, 30), box('angkor', 200, 0)])]).toEqual(['samburu'])
   })
 })

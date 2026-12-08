@@ -34,7 +34,7 @@ import { hasZooInfo, zooInfo } from './zoo-info';
 import 'leaflet/dist/leaflet.css';
 import './map-canvas.css';
 import { useMapFont } from './useMapFont';
-import { pointsVisibleAt, publishedZoneAppearance, showZones, zoneHideAt, zoneTitle, zoneVisibleAt, zoomBreakpoints, type PublishedZone } from '../domain/zones';
+import { overlappingZoneLabels, pointsVisibleAt, publishedZoneAppearance, showZones, zoneHideAt, zoneTitle, zoneVisibleAt, zoomBreakpoints, type PublishedZone } from '../domain/zones';
 
 import type { VisitorMap } from '../data/visitor-map';
 import { useDialogFocus } from '../hooks/useDialogFocus';
@@ -453,7 +453,10 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
   const markerSignaturesRef = useRef(new Map<string, string>());
   const zoneMarkersRef = useRef<Array<{ marker: L.Marker; zone: PublishedZone }>>([]);
   const zoomScaleRef = useRef(1);
+  /** Zone labels that would cover an earlier label at the current zoom. */
+  const coveredZoneIdsRef = useRef(new Set<string>());
   const applyZoomVisibilityRef = useRef<() => void>(() => {});
+  const declutterZonesRef = useRef<() => void>(() => {});
   const renderLocale = visitorLocale;
   const categories = useMemo(() => sourceCategories.map(category => localizeCategory(category, renderLocale, defaultLocale)), [sourceCategories, renderLocale, defaultLocale]);
   const items = useMemo(() => sourceItems.map(item => localizeItem(item, renderLocale, defaultLocale)), [sourceItems, renderLocale, defaultLocale]);
@@ -483,8 +486,24 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
       const category = categoriesById.get(itemsById.get(id)?.categoryId ?? '');
       show(marker.getElement(), pointsVisibleAt(zones, category?.showAtZoom, scale));
     }
-    for (const { marker, zone } of zoneMarkersRef.current) show(marker.getElement(), zoneVisibleAt(zones, zone, scale));
+    for (const { marker, zone } of zoneMarkersRef.current) show(marker.getElement(), zoneVisibleAt(zones, zone, scale) && !coveredZoneIdsRef.current.has(zone.id));
     setZonesVisible(showZones(zones, scale));
+  };
+  // Zone labels keep their screen size while the map scales, so at small zoom they can cover each
+  // other. The earlier zone in the list stays; the others wait until there is room (zoom end).
+  declutterZonesRef.current = () => {
+    const zones = mapSettings.zones;
+    const scale = zoomScaleRef.current;
+    const covered = overlappingZoneLabels(zoneMarkersRef.current
+      .filter(({ zone }) => zoneVisibleAt(zones, zone, scale))
+      .flatMap(({ marker, zone }) => {
+        const rect = marker.getElement()?.firstElementChild?.getBoundingClientRect();
+        return rect ? [{ id: zone.id, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }] : [];
+      }));
+    const previous = coveredZoneIdsRef.current;
+    if (covered.size === previous.size && [...covered].every(id => previous.has(id))) return;
+    coveredZoneIdsRef.current = covered;
+    applyZoomVisibilityRef.current();
   };
   useDialogFocus(panelOpen, closePanels);
 
@@ -702,8 +721,20 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
       return { marker, zone };
     });
     zoneMarkersRef.current = markers;
+    coveredZoneIdsRef.current = new Set();
     applyZoomVisibilityRef.current();
-    return () => { markers.forEach(({ marker }) => marker.remove()); zoneMarkersRef.current = []; };
+    const declutter = () => declutterZonesRef.current();
+    declutter();
+    map.on('zoomend resize', declutter);
+    // Label sizes change once the zone font has loaded.
+    let active = true;
+    void document.fonts?.ready.then(() => { if (active) declutter(); });
+    return () => {
+      active = false;
+      map.off('zoomend resize', declutter);
+      markers.forEach(({ marker }) => marker.remove());
+      zoneMarkersRef.current = [];
+    };
   }, [mapSettings, visitorLocale, defaultLocale, zoneFontFamily, backgroundWidth, backgroundHeight]);
 
   useEffect(() => {
