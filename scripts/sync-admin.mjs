@@ -54,7 +54,8 @@ try {
     const reference = await readFile(resolve(admin, 'public/zoo-maps/zoo-map-cartoon-1-reference-zone-colors-realesrgan-4x-v40.jpg'))
     if (reference.equals(original)) overview = await readFile(resolve(admin, 'public/zoo-maps/zoo-map-cartoon-1-reference-zone-colors-v39.jpg'))
   } catch { /* Other zoo exports need no built-in reference. */ }
-  await sharp(overview).resize({ width: 1254, withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toFile(resolve(rasterRoot, 'preview.jpg'))
+  // WebP keeps transparency: around the drawn map the page shows the map's background colour.
+  await sharp(overview).resize({ width: 1254, withoutEnlargement: true }).webp({ quality: 82, alphaQuality: 90 }).toFile(resolve(rasterRoot, 'preview.webp'))
   const zoomOffset = Math.max(0, Math.ceil(Math.log2(Math.max(project.backgroundWidth, project.backgroundHeight) / 512)))
   let tileCount = 0
   for (let z = 0; z <= zoomOffset; z++) {
@@ -72,7 +73,7 @@ try {
       }))
     }
   }
-  const raster = { sourceAssetId: project.backgroundAssetId, previewUrl: `rasters/${rasterId}/preview.jpg`, tileUrl: `rasters/${rasterId}/{z}/{x}/{y}.webp`, tileSize: 512, minNativeZoom: -zoomOffset, maxNativeZoom: 0, zoomOffset }
+  const raster = { sourceAssetId: project.backgroundAssetId, previewUrl: `rasters/${rasterId}/preview.webp`, tileUrl: `rasters/${rasterId}/{z}/{x}/{y}.webp`, tileSize: 512, minNativeZoom: -zoomOffset, maxNativeZoom: 0, zoomOffset }
   await writeFile(resolve(root, 'public/data/manifest.json.tmp'), JSON.stringify({ zooId: project.id, projectId: project.id, schemaVersion: 1, version: snapshot.version, publishedAt, contractUrl, sha256, raster }, null, 2) + '\n')
   await rename(resolve(root, 'public/data/manifest.json.tmp'), resolve(root, 'public/data/manifest.json'))
   await writeFile(resolve(root, 'docs/baseline.json'), JSON.stringify({ source: 'ZooBrooAdmin/public/startup-template.json', sourceSha256: createHash('sha256').update(await readFile(source)).digest('hex'), projectUpdatedAt: project.updatedAt, importedAt: new Date().toISOString(), categories: project.categories.length, markers: project.items.length, members: project.items.reduce((n, i) => n + (i.members?.length || 0), 0), zones: project.mapSettings.zones?.labels.length || 0, events: snapshot.events.length, assets: used.size, tileCount, mapDimensions: [project.backgroundWidth, project.backgroundHeight], sha256 }, null, 2) + '\n')
