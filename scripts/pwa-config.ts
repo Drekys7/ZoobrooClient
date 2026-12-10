@@ -40,7 +40,8 @@ export function mapPrecacheEntries() {
 export function zooPwa(storageMode = false) {
   return VitePWA({
     injectRegister: null,
-    // A new shell takes over on next launch; never reload during a map gesture.
+    // A new shell waits and never reloads during a map gesture; src/pwa.ts (keepAppUpToDate)
+    // activates it at app start or while the page is hidden.
     registerType: 'prompt',
     includeAssets: ['pwa/*.png'],
     manifest: {
