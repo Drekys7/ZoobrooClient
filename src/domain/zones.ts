@@ -14,9 +14,14 @@ export const ZoneAppearanceSchema = z.object({
   paddingX: z.number().finite().min(2).max(40).default(10),
   paddingY: z.number().finite().min(2).max(30).default(4),
   maxWidth: z.number().finite().min(80).max(500).default(300),
+  /** Outline along the shape of a lettering picture, in CSS pixels; unset or 0 = none. Text signs use borderWidth. */
+  imageOutlineWidth: z.number().finite().min(0).max(6).optional(),
+  /** Colour of that outline; unset = DEFAULT_ZONE_IMAGE_OUTLINE_COLOR. */
+  imageOutlineColor: color.optional(),
 })
 /** Screen height of a zone shown as a picture (the zoo's own lettering), in CSS pixels. */
 export const DEFAULT_ZONE_IMAGE_HEIGHT = 32
+export const DEFAULT_ZONE_IMAGE_OUTLINE_COLOR = '#FFFFFF'
 export const ZoneImageHeightSchema = z.number().int().min(12).max(160)
 // Keep old per-label appearance readable when importing existing projects.
 export const ZoneSchema = ZoneAppearanceSchema.extend({
@@ -34,7 +39,7 @@ export const PublishedZoneImageSchema = z.object({ assetId: z.string().min(1), u
 const uniqueIds = (entries: readonly { id: string }[]) => new Set(entries.map(entry => entry.id)).size === entries.length
 
 /** Only the parts of the shared appearance a category or a single zone may change. */
-export const ZoneAppearanceOverrideSchema = ZoneAppearanceSchema.pick({ textColor: true, backgroundColor: true, borderColor: true, fontSize: true }).partial()
+export const ZoneAppearanceOverrideSchema = ZoneAppearanceSchema.pick({ textColor: true, backgroundColor: true, borderColor: true, fontSize: true, imageOutlineWidth: true, imageOutlineColor: true }).partial()
 export type ZoneAppearanceOverride = z.infer<typeof ZoneAppearanceOverrideSchema>
 const zoomScale = z.number().finite().min(0.1).max(4)
 

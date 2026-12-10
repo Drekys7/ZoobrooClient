@@ -703,7 +703,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
       label.textContent = title;
       Object.assign(label.style, { fontFamily: zoneFontFamily, fontSize: `${appearance.fontSize}px`, fontWeight: String(appearance.fontWeight), textTransform: appearance.uppercase ? 'uppercase' : 'none', color: appearance.textColor, backgroundColor: appearance.backgroundColor, border: appearance.borderWidth ? `${appearance.borderWidth}px solid ${appearance.borderColor}` : 'none', borderRadius: `${appearance.borderRadius}px`, padding: `${appearance.paddingY}px ${appearance.paddingX}px`, maxWidth: `${appearance.maxWidth}px`, cursor: 'pointer' });
       // The zoo's own lettering; its size is known once loaded, then the labels are measured again.
-      if (zone.image) showZoneImage(label, zone.image.url, zone.imageHeight, () => declutterZonesRef.current());
+      if (zone.image) showZoneImage(label, zone.image.url, zone.imageHeight, () => declutterZonesRef.current(), appearance);
       const marker = L.marker(positionToLatLng(zone.position, backgroundWidth, backgroundHeight), {
         icon: L.divIcon({ html: label, className: 'map-zone-anchor', iconSize: [0, 0], iconAnchor: [0, 0] }),
         keyboard: true, title, zIndexOffset: 500, bubblingMouseEvents: false,
