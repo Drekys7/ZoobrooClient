@@ -40,6 +40,7 @@ import type { VisitorMap } from '../data/visitor-map';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { observeZoomBands } from './zone-visibility';
 import { showZoneImage } from './zone-label';
+import { preloadImages, RASTER_PRELOAD_MAX_TILES, rasterTileUrls, savesData } from './raster-preload';
 import { finishTouchZoomImmediately } from './touch-zoom';
 import { observeCompass, VISITOR_FOCUS_SCALE } from './visitor-location';
 
@@ -571,16 +572,42 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
     // Cap retina delivery at 2x; avoid 3x/4x tile memory on high-density phones.
     const density = window.devicePixelRatio > 1 ? 2 : 1;
     const retinaZoom = density === 2 ? 1 : 0;
+    // Tiles load while panning and a few rows around the screen are kept, so new areas rarely show
+    // the blurry preview underneath (a straight edge of another shade on phones).
     const tiles = raster ? L.tileLayer(raster.tileUrl, {
       tileSize: raster.tileSize / density, minZoom: -12, maxZoom: 12,
       minNativeZoom: raster.minNativeZoom - retinaZoom, maxNativeZoom: raster.maxNativeZoom - retinaZoom,
-      zoomOffset: raster.zoomOffset + retinaZoom, bounds, noWrap: true, keepBuffer: 1,
-      updateWhenIdle: true, updateWhenZooming: false, zIndex: 2, className: 'map-raster-tiles',
+      zoomOffset: raster.zoomOffset + retinaZoom, bounds, noWrap: true, keepBuffer: 3,
+      updateWhenIdle: false, updateWhenZooming: false, zIndex: 2, className: 'map-raster-tiles',
     }).addTo(map) : null;
+    // A tile lost on a weak mobile connection is requested again (twice, after a pause).
+    const retryTimers = new Set<number>();
+    tiles?.on('tileerror', ({ tile }: L.TileErrorEvent) => {
+      const image = tile as HTMLImageElement;
+      const attempts = Number(image.dataset.retries ?? 0);
+      if (attempts >= 2) return;
+      image.dataset.retries = String(attempts + 1);
+      const source = image.src;
+      const timer = window.setTimeout(() => { retryTimers.delete(timer); image.src = ''; image.src = source; }, 1000 * (attempts + 1));
+      retryTimers.add(timer);
+    });
+    // Small maps are loaded completely in the background (into the browser cache), so after a few
+    // seconds every part is sharp, also offline. Big maps keep loading on demand.
+    const preload = new AbortController();
+    const urls = raster ? rasterTileUrls(raster, backgroundWidth, backgroundHeight) : [];
+    const preloadTimer = raster && urls.length <= RASTER_PRELOAD_MAX_TILES && !savesData()
+      ? window.setTimeout(() => { void preloadImages(urls, preload.signal); }, 1500)
+      : 0;
     applyMapViewSettings(map, bounds, backgroundWidth, backgroundHeight, mapSettings, [14, 14]);
     map.fitBounds(bounds, { animate: false, padding: [14, 14] });
     fitZoomRef.current = unconstrainedFitZoom(map, bounds, [14, 14]);
-    return () => { overlay.remove(); tiles?.remove(); };
+    return () => {
+      window.clearTimeout(preloadTimer);
+      preload.abort();
+      retryTimers.forEach((timer) => window.clearTimeout(timer));
+      overlay.remove();
+      tiles?.remove();
+    };
   }, [backgroundUrl, backgroundWidth, backgroundHeight, raster]);
 
   useEffect(() => {
