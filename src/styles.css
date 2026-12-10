@@ -60,7 +60,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--map-accent, #2f
   border-width: 1.2px;
   font-size: 11.4px;
 }
-.visitor-map .map-client-categories__icon { width: 18px; height: 18px; }
+.visitor-map .map-client-categories__icon { width: calc(18px * var(--chip-icon-scale, 1)); height: calc(18px * var(--chip-icon-scale, 1)); }
 /* Location is a momentary action; mobile browsers can retain :hover after a tap. */
 .visitor-map .map-client-location__toggle:hover {
   color: var(--map-accent-ink);

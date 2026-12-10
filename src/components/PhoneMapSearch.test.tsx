@@ -205,5 +205,7 @@ describe('PhoneMapSearch', () => {
     rerender(view({ ...animals, chipIconColor: '#2F7D59' }))
     expect(container.querySelector('img.map-client-categories__icon')).toBeNull()
     expect(container.querySelector('span.map-client-categories__icon')).toHaveStyle({ backgroundColor: '#2F7D59', maskImage: 'url("/paw.png")' })
+    rerender(view({ ...animals, chipIconColor: '#2F7D59', chipIconScale: 1.5 }))
+    expect(container.querySelector('span.map-client-categories__icon')).toHaveStyle({ '--chip-icon-scale': '1.5' })
   })
 })

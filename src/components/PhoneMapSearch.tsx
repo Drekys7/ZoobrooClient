@@ -249,11 +249,11 @@ export function PhoneMapSearch({
                 className="map-client-categories__icon"
                 src={customIconUrl}
                 alt=""
-                style={{ objectFit: 'contain' }}
+                style={{ objectFit: 'contain', '--chip-icon-scale': category.chipIconScale ?? 1 } as CSSProperties}
               /> : <span
                 className="map-client-categories__icon"
                 aria-hidden="true"
-                style={{ backgroundColor: category.chipIconColor ?? category.color, WebkitMaskImage: `url("${iconUrl}")`, maskImage: `url("${iconUrl}")` } as CSSProperties}
+                style={{ '--chip-icon-scale': category.chipIconScale ?? 1, backgroundColor: category.chipIconColor ?? category.color, WebkitMaskImage: `url("${iconUrl}")`, maskImage: `url("${iconUrl}")` } as CSSProperties}
               />}
               <span>{category.name}</span>
             </button>
