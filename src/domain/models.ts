@@ -105,6 +105,8 @@ export const MapCategorySchema = z.object({
   shadowBlur: z.number().finite().min(0).max(30).optional(),
   shadowOpacity: z.number().finite().min(0).max(100).optional(),
   shadowColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+  /** Colour of the symbol in the visitors' category filter bar; unset = as on the markers. */
+  chipIconColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
   /** Zoom (1 = whole map) from which visitors see the points; unset = after the zone switch. */
   showAtZoom: z.number().finite().min(0.1).max(4).optional(),
   visible: z.boolean(),

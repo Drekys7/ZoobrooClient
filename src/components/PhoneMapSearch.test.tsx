@@ -194,4 +194,16 @@ describe('PhoneMapSearch', () => {
     expect(container.querySelector('.map-client-search__result-icon img')).not.toBeInTheDocument()
     expect(container.querySelector('.map-client-search__result-default-icon')).toHaveStyle({ backgroundColor: '#123456', maskImage: 'url("/custom.svg")' })
   })
+
+  it('colours a custom category symbol in the filter bar with its own colour', () => {
+    const animals = { ...categories[0], defaultIconAssetId: 'paw', colorizeIcon: false }
+    const view = (category: typeof animals) => <PhoneMapSearch items={items} categories={[category]} locale="de" hiddenCategoryIds={new Set()}
+      getItemIconUrl={() => '/item.svg'} getCategoryIconUrl={() => '/paw.png'} onToggleCategory={vi.fn()} onChooseItem={vi.fn()} />
+    const { container, rerender } = render(view(animals))
+    // Without a filter bar colour the picture is shown as drawn (a white paw stays white).
+    expect(container.querySelector('img.map-client-categories__icon')).toHaveAttribute('src', '/paw.png')
+    rerender(view({ ...animals, chipIconColor: '#2F7D59' }))
+    expect(container.querySelector('img.map-client-categories__icon')).toBeNull()
+    expect(container.querySelector('span.map-client-categories__icon')).toHaveStyle({ backgroundColor: '#2F7D59', maskImage: 'url("/paw.png")' })
+  })
 })
