@@ -15,14 +15,22 @@ export const ZoneAppearanceSchema = z.object({
   paddingY: z.number().finite().min(2).max(30).default(4),
   maxWidth: z.number().finite().min(80).max(500).default(300),
 })
+/** Screen height of a zone shown as a picture (the zoo's own lettering), in CSS pixels. */
+export const DEFAULT_ZONE_IMAGE_HEIGHT = 32
+export const ZoneImageHeightSchema = z.number().int().min(12).max(160)
 // Keep old per-label appearance readable when importing existing projects.
 export const ZoneSchema = ZoneAppearanceSchema.extend({
   id: z.string().min(1),
+  /** Name of the zone; with a picture it stays the text for search, screen readers and the tooltip. */
   title: z.string().max(160),
   translations: z.record(z.string(), z.string().max(160)).default({}),
   position: z.object({ x: z.number().finite().min(0).max(1), y: z.number().finite().min(0).max(1) }),
   visible: z.boolean().default(true),
+  /** Height of the picture on screen; only used when the zone has a picture. */
+  imageHeight: ZoneImageHeightSchema.optional(),
 })
+/** Published picture of a zone (same shape as a published asset). */
+export const PublishedZoneImageSchema = z.object({ assetId: z.string().min(1), url: z.string().trim().min(1) }).strict()
 const uniqueIds = (entries: readonly { id: string }[]) => new Set(entries.map(entry => entry.id)).size === entries.length
 
 /** Only the parts of the shared appearance a category or a single zone may change. */
@@ -36,11 +44,15 @@ export const PublishedZoneSchema = ZoneSchema.extend({
   appearanceOverride: ZoneAppearanceOverrideSchema.optional(),
   /** Zoom (1 = whole map) up to which the zone is shown; unset = the shared threshold. */
   hideAtZoom: zoomScale.optional(),
+  /** The zoo's own lettering as a picture, shown instead of the text label. */
+  image: PublishedZoneImageSchema.optional(),
 })
 /** Published zone settings (public contract): shared appearance, shared threshold and the zones. */
 export const ZoneSettingsSchema = z.object({
   enabled: z.boolean().default(true),
   threshold: zoomScale.default(1),
+  /** Hide a name that would cover an earlier one until zooming in makes room; off = all zones together. */
+  hideOverlapping: z.boolean().optional(),
   typography: TypographySchema.optional(),
   appearance: ZoneAppearanceSchema.optional(),
   labels: z.array(PublishedZoneSchema).max(200).default([]).refine(uniqueIds, 'Duplicate zone IDs'),
@@ -58,6 +70,8 @@ export const ZoneCategorySchema = z.object({
 export const EditorZoneSchema = ZoneSchema.extend({
   categoryId: z.string().min(1).optional(),
   appearanceOverride: ZoneAppearanceOverrideSchema.optional(),
+  /** Media asset with the zone's lettering; publishing turns it into `image`. */
+  imageAssetId: z.string().min(1).optional(),
 })
 /** Zone settings of the admin: the published shape plus categories. */
 export const EditorZoneSettingsSchema = ZoneSettingsSchema.extend({
@@ -67,12 +81,13 @@ export const EditorZoneSettingsSchema = ZoneSettingsSchema.extend({
 export type ZoneCategory = z.infer<typeof ZoneCategorySchema>
 export type Zone = z.infer<typeof EditorZoneSchema>
 export type PublishedZone = z.infer<typeof PublishedZoneSchema>
+export type PublishedZoneImage = z.infer<typeof PublishedZoneImageSchema>
 export type ZoneSettings = z.infer<typeof EditorZoneSettingsSchema>
 export type PublishedZoneSettings = z.infer<typeof ZoneSettingsSchema>
 /** Admin or published zone settings; both resolve to the published shape. */
 export type AnyZoneSettings = Omit<PublishedZoneSettings, 'labels'> & {
   categories?: ZoneCategory[]
-  labels: Array<PublishedZone & { categoryId?: string }>
+  labels: Array<PublishedZone & { categoryId?: string; imageAssetId?: string }>
 }
 export const DEFAULT_ZONES: ZoneSettings = { enabled: true, threshold: 1, labels: [] }
 
@@ -97,22 +112,25 @@ export function zoneShown(settings: Pick<AnyZoneSettings, 'categories'> | undefi
 /**
  * The published shape: categories stay in the admin; their visibility,
  * appearance and hideAtZoom are written into each zone. Published settings
- * pass through unchanged.
+ * pass through unchanged. `resolveImage` turns a zone picture (asset id) into
+ * its published reference; without it the picture is left out.
  */
-export function publishedZoneSettings(settings: AnyZoneSettings): PublishedZoneSettings {
+export function publishedZoneSettings(settings: AnyZoneSettings, resolveImage?: (assetId: string) => PublishedZoneImage | null | undefined): PublishedZoneSettings {
   const { categories: _categories, labels, ...shared } = settings
   void _categories
   return {
     ...shared,
-    labels: labels.map(({ categoryId, appearanceOverride, hideAtZoom, ...zone }) => {
+    labels: labels.map(({ categoryId, appearanceOverride, hideAtZoom, imageAssetId, ...zone }) => {
       const category = zoneCategory(settings, { categoryId })
       const appearance = { ...category?.appearance, ...appearanceOverride }
       const hideAt = category?.hideAtZoom ?? hideAtZoom
+      const image = imageAssetId && resolveImage ? resolveImage(imageAssetId) : undefined
       return {
         ...zone,
         visible: zoneShown(settings, { visible: zone.visible, categoryId }),
         ...(Object.keys(appearance).length ? { appearanceOverride: appearance } : {}),
         ...(hideAt !== undefined ? { hideAtZoom: hideAt } : {}),
+        ...(image ? { image } : {}),
       }
     }),
   }

@@ -8,6 +8,8 @@ export async function prepareMap(snapshot: PreparedMap, signal: AbortSignal) {
   const visibleCategories = new Set(snapshot.categories.filter(c => c.visible).map(c => c.id))
   snapshot.categories.filter(c => c.visible).forEach(c => { if (c.defaultIcon) urls.add(c.defaultIcon.url) })
   snapshot.items.filter(i => i.visible && visibleCategories.has(i.categoryId)).forEach(i => { if (i.icon) urls.add(i.icon.url) })
+  // Zone lettering is the first thing visitors read in the overview.
+  snapshot.mapSettings.zones?.labels.forEach(zone => { if (zone.visible && zone.image) urls.add(zone.image.url) })
   const pending = [...urls]
   const decode = (url: string) => new Promise<void>((resolve, reject) => {
     const img = new Image()

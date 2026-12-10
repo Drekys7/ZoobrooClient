@@ -39,6 +39,7 @@ import { overlappingZoneLabels, pointsVisibleAt, publishedZoneAppearance, showZo
 import type { VisitorMap } from '../data/visitor-map';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { observeZoomBands } from './zone-visibility';
+import { showZoneImage } from './zone-label';
 import { finishTouchZoomImmediately } from './touch-zoom';
 import { observeCompass, VISITOR_FOCUS_SCALE } from './visitor-location';
 
@@ -494,7 +495,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
   declutterZonesRef.current = () => {
     const zones = mapSettings.zones;
     const scale = zoomScaleRef.current;
-    const covered = overlappingZoneLabels(zoneMarkersRef.current
+    const covered = !zones?.hideOverlapping ? new Set<string>() : overlappingZoneLabels(zoneMarkersRef.current
       .filter(({ zone }) => zoneVisibleAt(zones, zone, scale))
       .flatMap(({ marker, zone }) => {
         const rect = marker.getElement()?.firstElementChild?.getBoundingClientRect();
@@ -698,14 +699,17 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
       const appearance = publishedZoneAppearance(zones, zone);
       const label = document.createElement('span');
       label.className = 'map-zone-label';
-      label.textContent = zoneTitle(zone, visitorLocale, defaultLocale);
+      const title = zoneTitle(zone, visitorLocale, defaultLocale);
+      label.textContent = title;
       Object.assign(label.style, { fontFamily: zoneFontFamily, fontSize: `${appearance.fontSize}px`, fontWeight: String(appearance.fontWeight), textTransform: appearance.uppercase ? 'uppercase' : 'none', color: appearance.textColor, backgroundColor: appearance.backgroundColor, border: appearance.borderWidth ? `${appearance.borderWidth}px solid ${appearance.borderColor}` : 'none', borderRadius: `${appearance.borderRadius}px`, padding: `${appearance.paddingY}px ${appearance.paddingX}px`, maxWidth: `${appearance.maxWidth}px`, cursor: 'pointer' });
+      // The zoo's own lettering; its size is known once loaded, then the labels are measured again.
+      if (zone.image) showZoneImage(label, zone.image.url, zone.imageHeight, () => declutterZonesRef.current());
       const marker = L.marker(positionToLatLng(zone.position, backgroundWidth, backgroundHeight), {
         icon: L.divIcon({ html: label, className: 'map-zone-anchor', iconSize: [0, 0], iconAnchor: [0, 0] }),
-        keyboard: true, title: label.textContent, zIndexOffset: 500, bubblingMouseEvents: false,
+        keyboard: true, title, zIndexOffset: 500, bubblingMouseEvents: false,
         pane: 'visitorZones',
       }).addTo(map);
-      marker.getElement()?.setAttribute('aria-label', label.textContent);
+      marker.getElement()?.setAttribute('aria-label', title);
       marker.on('click', () => {
         const fit = unconstrainedFitZoom(map, boundsRef.current!, [14, 14]);
         // Zoom past this zone's own limit and the shared switch, so the zone gives way to the points.

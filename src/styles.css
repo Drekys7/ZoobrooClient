@@ -136,6 +136,7 @@ a.zoo-info__line { color: var(--map-accent-ink); font-weight: 600; }
  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 .map-zone-anchor { background: none; border: 0; }
+.map-zone-label--image img { display: block; width: auto; max-width: none; pointer-events: none; user-select: none; }
 .map-zone-label { display: block; position: absolute; width: max-content; box-sizing: border-box; transform: translate(-50%, -50%); text-align: center; line-height: 1.15; overflow-wrap: anywhere; white-space: normal; }
 .visitor-map .map-client-preview__overlay, .visitor-map .map-client-events__overlay { inset: 0; border-radius: 0; }
 .visitor-map .map-client-preview__sheet, .visitor-map .map-client-events__sheet { border-radius: 0; }

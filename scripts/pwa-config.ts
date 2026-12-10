@@ -23,6 +23,7 @@ export function mapPrecacheEntries() {
     add(item.icon?.url)
     for (const fact of item.facts) add(fact.icon?.url)
   }
+  for (const zone of snapshot.mapSettings.zones?.labels ?? []) add(zone.image?.url)
   for (const typography of [snapshot.mapSettings.typography, snapshot.mapSettings.zones?.typography]) {
     add(typography?.regular?.url)
     add(typography?.bold?.url)
