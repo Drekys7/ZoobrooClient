@@ -1038,6 +1038,19 @@
   height: 64px;
 }
 
+/* The picture itself (category without colourizing, e.g. the zoo's own pictograms), like on the marker. */
+.map-client-preview__icon.is-image {
+  width: 64%;
+  height: 64%;
+  background: none;
+  object-fit: contain;
+}
+
+.map-client-preview__hero-icon .map-client-preview__icon.is-image {
+  width: 112px;
+  height: 112px;
+}
+
 .map-client-preview__content { padding: 15px 15px 28px; }
 
 .map-client-preview__content h2 {

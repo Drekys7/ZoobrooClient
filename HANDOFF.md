@@ -149,6 +149,12 @@
 
 Новые записи сверху. 2–5 строк: что сделано, что осталось, где остановились.
 
+### 13.12.2026 (из сессии админки: значок в окне точки)
+- Было: у точек без фото окно после клика всегда показывало значок маской. У пиктограмм зоопарка с непрозрачным белым кругом из-за этого получался залитый цветом круг.
+- `PhoneClientPreview.tsx` (`showsIconAsImage`): теперь правило как у маркера. Если у категории (с `markerOverrides`) нет перекраски и есть картинка точки или категории, показывается `<img class="map-client-preview__icon is-image">`; иначе маска.
+- Стили в `map-canvas.css`, тест в `PhoneClientPreview.test.tsx`. Тот же код и в админке.
+- 123 теста, tsc, `build:hosting`. Проверено против живого `zoobros-dev` (`client-live`).
+
 ### 10.12.2026 (из сессии админки: контур надписей-картинок)
 - `domain/zones.ts` и `components/zone-label.ts` скопированы из админки (идентичны): необязательные `imageOutlineWidth`/`imageOutlineColor` в оформлении зон, `zoneImageOutlineFilter()` (4 `drop-shadow`, контур по форме PNG). `MapCanvas.tsx` передаёт `publishedZoneAppearance` в `showZoneImage`. Без полей — как раньше. 118 тестов, tsc, build; на эмуляторах `/testzoo-nord` 14 надписей с контуром. Не закоммичено; после коммита — `deploy:map` (подробности в HANDOFF админки).
 

@@ -1,6 +1,6 @@
 import { Hourglass, Info, X } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type TouchEvent } from 'react'
-import type { MapCategory, MapFact, MapItem } from '../domain/models'
+import { categoryColorizeIcon, type MapCategory, type MapFact, type MapItem } from '../domain/models'
 import { visitorCopy } from './visitor-i18n'
 import { useMouseDragScroll } from '../hooks/useMouseDragScroll'
 
@@ -18,17 +18,29 @@ interface PhoneClientPreviewProps {
   onBackToGroup?: () => void
 }
 
-function PreviewVisual({ imageUrl, iconUrl, large = false }: { imageUrl?: string | null; iconUrl: string; large?: boolean }) {
+/**
+ * Same rule as the map marker: a picture of the point or its category is shown as it is when the category does not
+ * colourize icons (e.g. the zoo's own pictograms with a white circle); otherwise the icon is a mask in the accent colour.
+ */
+function showsIconAsImage(item: MapItem, category: MapCategory | undefined): boolean {
+  if (!category) return false
+  const colorize = categoryColorizeIcon({ ...category, ...item.markerOverrides })
+  return !colorize && Boolean(item.iconAssetId || category.defaultIconAssetId)
+}
+
+function PreviewVisual({ imageUrl, iconUrl, iconAsImage = false, large = false }: { imageUrl?: string | null; iconUrl: string; iconAsImage?: boolean; large?: boolean }) {
   if (imageUrl) {
     return <img className={large ? 'map-client-preview__hero-image' : 'map-client-preview__image'} src={imageUrl} decoding="async" alt="" />
   }
 
   return (
     <div className={large ? 'map-client-preview__hero-icon' : 'map-client-preview__icon-visual'} aria-hidden="true">
-      <span
-        className="map-client-preview__icon"
-        style={{ WebkitMaskImage: `url("${iconUrl}")`, maskImage: `url("${iconUrl}")` } as CSSProperties}
-      />
+      {iconAsImage
+        ? <img className="map-client-preview__icon is-image" src={iconUrl} alt="" draggable={false} />
+        : <span
+            className="map-client-preview__icon"
+            style={{ WebkitMaskImage: `url("${iconUrl}")`, maskImage: `url("${iconUrl}")` } as CSSProperties}
+          />}
     </div>
   )
 }
@@ -45,6 +57,7 @@ function FactIcon({ fact, item, getFactIconUrl }: { fact: MapFact; item: MapItem
 
 export function PhoneClientPreview({
   item,
+  category,
   imageUrl,
   imageUrls,
   iconUrl,
@@ -60,6 +73,7 @@ export function PhoneClientPreview({
   const dragDescription = useMouseDragScroll('y')
   const images = imageUrls?.length ? imageUrls : imageUrl ? [imageUrl] : []
   const primaryImage = images[0] ?? null
+  const iconAsImage = showsIconAsImage(item, category)
   const photoIds = item.imageAssetIds?.length ? item.imageAssetIds : item.imageAssetId ? [item.imageAssetId] : []
   const [activeImageIndex, setActiveImageIndex] = useState(0)
   const photoCredit = item.imageCredits?.[photoIds[activeImageIndex]]
@@ -113,7 +127,7 @@ export function PhoneClientPreview({
         >
           <X size={13} strokeWidth={2} aria-hidden="true" />
         </button>
-        <PreviewVisual imageUrl={primaryImage} iconUrl={iconUrl} />
+        <PreviewVisual imageUrl={primaryImage} iconUrl={iconUrl} iconAsImage={iconAsImage} />
         <div className="map-client-preview__quick-content">
           <h2>{item.title}</h2>
           {item.facts.length > 0 ? (
@@ -166,7 +180,7 @@ export function PhoneClientPreview({
             {images.length > 1 && <div className="map-client-preview__gallery-dots" role="group" aria-label="Fotos auswählen">
               {images.map((_, index) => <button type="button" className={index === activeImageIndex ? 'is-active' : ''} aria-label={`Foto ${index + 1} von ${images.length}`} aria-current={index === activeImageIndex ? 'true' : undefined} onClick={() => showImage(index)} key={index}/>) }
             </div>}
-          </div> : <PreviewVisual imageUrl={null} iconUrl={iconUrl} large />}
+          </div> : <PreviewVisual imageUrl={null} iconUrl={iconUrl} iconAsImage={iconAsImage} large />}
           <div className="map-client-preview__content">
             {images.length > 0 && photoCredit && <p className="map-client-preview__photo-credit">
               <a href={photoCredit.source} target="_blank" rel="noreferrer">© {photoCredit.author}</a>

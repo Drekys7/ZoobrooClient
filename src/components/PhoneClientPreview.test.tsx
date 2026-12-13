@@ -72,6 +72,27 @@ describe('PhoneClientPreview', () => {
     expect(onClose).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Foto 1 von 2' })).toHaveAttribute('aria-current', 'true')
   })
+  it('shows a pictogram as it is when the category does not colourize icons, like the marker', () => {
+    const restaurants: MapCategory = { ...category, id: 'restaurants', type: 'restaurant', defaultIconAssetId: 'plate', colorizeIcon: false }
+    const place: MapItem = { ...item, id: 'restaurant', categoryId: 'restaurants', type: 'restaurant', facts: [] }
+    for (const expanded of [false, true]) {
+      const view = render(<PhoneClientPreview item={place} category={restaurants} iconUrl="/plate.png" expanded={expanded} onExpand={vi.fn()} onClose={vi.fn()} />)
+      const picture = view.container.querySelector<HTMLImageElement>('img.map-client-preview__icon.is-image')
+      expect(picture?.getAttribute('src')).toBe('/plate.png')
+      expect(view.container.querySelector('span.map-client-preview__icon')).toBeNull()
+      view.unmount()
+    }
+    // Colourized category or an override on the point: still the mask in the accent colour.
+    for (const [cat, point] of [[{ ...restaurants, colorizeIcon: true }, place], [restaurants, { ...place, markerOverrides: { colorizeIcon: true } }]] as const) {
+      const view = render(<PhoneClientPreview item={point} category={cat} iconUrl="/plate.png" expanded={false} onExpand={vi.fn()} onClose={vi.fn()} />)
+      expect(view.container.querySelector('img.map-client-preview__icon')).toBeNull()
+      expect(view.container.querySelector<HTMLElement>('span.map-client-preview__icon')?.style.maskImage).toBe('url("/plate.png")')
+      view.unmount()
+    }
+    // Built-in icon of the type (no picture of the point or category): mask as before.
+    const view = render(<PhoneClientPreview item={place} category={{ ...restaurants, defaultIconAssetId: null }} iconUrl="/restaurant.svg" expanded={false} onExpand={vi.fn()} onClose={vi.fn()} />)
+    expect(view.container.querySelector('img.map-client-preview__icon')).toBeNull()
+  })
   it('opens the detailed ZooBrooWeb-style view from the quick preview', () => {
     const onExpand = vi.fn()
     const onClose = vi.fn()
