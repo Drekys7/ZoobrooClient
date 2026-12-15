@@ -1,6 +1,6 @@
 import { Hourglass, Info, X } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type TouchEvent } from 'react'
-import { categoryColorizeIcon, type MapCategory, type MapFact, type MapItem } from '../domain/models'
+import { categoryColorizeIcon, coverObjectPosition, type MapCategory, type MapFact, type MapItem } from '../domain/models'
 import { visitorCopy } from './visitor-i18n'
 import { useMouseDragScroll } from '../hooks/useMouseDragScroll'
 
@@ -28,9 +28,9 @@ function showsIconAsImage(item: MapItem, category: MapCategory | undefined): boo
   return !colorize && Boolean(item.iconAssetId || category.defaultIconAssetId)
 }
 
-function PreviewVisual({ imageUrl, iconUrl, iconAsImage = false, large = false }: { imageUrl?: string | null; iconUrl: string; iconAsImage?: boolean; large?: boolean }) {
+function PreviewVisual({ imageUrl, iconUrl, iconAsImage = false, large = false, focusX }: { imageUrl?: string | null; iconUrl: string; iconAsImage?: boolean; large?: boolean; focusX?: number }) {
   if (imageUrl) {
-    return <img className={large ? 'map-client-preview__hero-image' : 'map-client-preview__image'} src={imageUrl} decoding="async" alt="" />
+    return <img className={large ? 'map-client-preview__hero-image' : 'map-client-preview__image'} src={imageUrl} decoding="async" alt="" style={large ? undefined : { objectPosition: coverObjectPosition(focusX) }} />
   }
 
   return (
@@ -127,7 +127,7 @@ export function PhoneClientPreview({
         >
           <X size={13} strokeWidth={2} aria-hidden="true" />
         </button>
-        <PreviewVisual imageUrl={primaryImage} iconUrl={iconUrl} iconAsImage={iconAsImage} />
+        <PreviewVisual imageUrl={primaryImage} iconUrl={iconUrl} iconAsImage={iconAsImage} focusX={item.coverFocusX} />
         <div className="map-client-preview__quick-content">
           <h2>{item.title}</h2>
           {item.facts.length > 0 ? (

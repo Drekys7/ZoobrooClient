@@ -157,6 +157,8 @@ const PublishedMapItemBaseSchema = z
     icon: PublishedAssetSchema.nullable(),
     image: PublishedAssetSchema.nullable(),
     images: z.array(PublishedAssetSchema).optional(),
+    /** Horizontal crop of the cover photo in the small preview card: -1 left edge, 0 centre, 1 right edge. */
+    coverFocusX: z.number().finite().min(-1).max(1).optional(),
     colorOverride: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().optional(),
     markerOverrides: PublishedMarkerOverridesSchema.nullable().optional(),
     position: NormalizedPositionSchema,
@@ -172,7 +174,7 @@ export const PublishedMapItemSchema = PublishedMapItemBaseSchema.extend({
   groupBadgeColor: z.string().regex(/^#[0-9a-f]{6}$/i).nullish(),
   members: z.array(PublishedMapItemBaseSchema.pick({
     id: true, title: true, subtitle: true, description: true,
-    image: true, images: true, imageCredits: true, facts: true, translations: true,
+    image: true, images: true, imageCredits: true, coverFocusX: true, facts: true, translations: true,
     colorOverride: true, markerOverrides: true,
   }).extend({ icon: PublishedAssetSchema.nullable().optional() })).optional(),
 }).strict()

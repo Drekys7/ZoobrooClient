@@ -148,6 +148,8 @@ const MapItemBaseSchema = z.object({
   imageAssetId: EntityIdSchema.nullish(),
   imageAssetIds: z.array(EntityIdSchema).optional(),
   imageCredits: z.record(PhotoCreditSchema).optional(),
+  /** Horizontal crop of the cover photo in the small preview card: -1 left edge, 0 centre, 1 right edge. */
+  coverFocusX: z.number().finite().min(-1).max(1).optional(),
   colorOverride: z.string().regex(/^#[0-9a-f]{6}$/i).nullish(),
   markerOverrides: MarkerOverridesSchema.nullish(),
   position: NormalizedPositionSchema,
@@ -161,7 +163,7 @@ const MapItemBaseSchema = z.object({
 // Members have their own content and icon styling, but share the parent's map location.
 export const MapGroupMemberSchema = MapItemBaseSchema.pick({
   id: true, title: true, subtitle: true, description: true,
-  imageAssetId: true, imageAssetIds: true, imageCredits: true, facts: true, translations: true,
+  imageAssetId: true, imageAssetIds: true, imageCredits: true, coverFocusX: true, facts: true, translations: true,
   iconAssetId: true, colorOverride: true, markerOverrides: true,
 });
 export const MapItemSchema = MapItemBaseSchema.extend({
@@ -365,4 +367,10 @@ export function categoryShadowOpacity(category: Pick<MapCategory, "shadowOpacity
 
 export function categoryShadowColor(category: Pick<MapCategory, "shadowColor">): string {
   return category.shadowColor ?? "#000000";
+}
+
+/** Horizontal crop of the cover photo in the small card: -1 shows its left edge, 0 the centre, 1 the right edge. */
+export function coverObjectPosition(focusX: number | undefined): string {
+  const x = Math.max(-1, Math.min(1, focusX ?? 0))
+  return `${Math.round((x + 1) * 5000) / 100}% 35%`
 }
