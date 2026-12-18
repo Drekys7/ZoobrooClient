@@ -120,6 +120,68 @@ export function clampFocusCenter(
   ), zoom)
 }
 
+/** A camera flight to a point that has not arrived yet: its point and zoom relative to the whole map. */
+export interface PendingFocus {
+  target: L.LatLng;
+  scale: number;
+}
+
+/**
+ * Flies to a point (search result, zone, own location) and remembers it until the map has arrived,
+ * so a resize during the flight can still end there (see updateViewAfterResize).
+ */
+export function startFocusFlight(
+  map: L.Map,
+  pending: { current: PendingFocus | null },
+  bounds: L.LatLngBounds | null,
+  target: L.LatLngExpression,
+  destination: L.LatLngExpression,
+  zoom: number,
+  options: L.ZoomPanOptions,
+): void {
+  pending.current = bounds ? { target: L.latLng(target), scale: relativeZoomScale(zoom, unconstrainedFitZoom(map, bounds, [14, 14])) } : null;
+  map.flyTo(destination, zoom, options);
+}
+
+/**
+ * Keeps the view when the map's box changes size (rotation, browser bars, the keyboard closing).
+ * A flight to a point that is still running ends at its point at once instead of being dropped:
+ * on phones where closing the keyboard resizes the page, tapping a search result closed the
+ * keyboard during the flight, the flight stopped and the whole map stayed on screen.
+ * Returns the new whole-map zoom.
+ */
+export function updateViewAfterResize(
+  map: L.Map,
+  bounds: L.LatLngBounds,
+  width: number,
+  height: number,
+  settings: MapSettings,
+  oldFitZoom: number | null,
+  pending: PendingFocus | null,
+): number {
+  map.stop();
+  const center = map.getCenter();
+  const oldFit = oldFitZoom ?? unconstrainedFitZoom(map, bounds, [14, 14]);
+  const scale = relativeZoomScale(map.getZoom(), oldFit);
+  map.invalidateSize({ pan: false });
+  applyMapViewSettings(map, bounds, width, height, settings, [14, 14]);
+  const fit = unconstrainedFitZoom(map, bounds, [14, 14]);
+  const limits = navigationLimitPoints(width, height, settings);
+  const limitBounds = L.latLngBounds(limits.southWest, limits.northEast);
+  const clampZoom = (zoom: number) => Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), zoom));
+  map.stop();
+  if (pending) {
+    const zoom = clampZoom(zoomForRelativeScale(fit, pending.scale));
+    map.setView(clampFocusCenter(map, pending.target, zoom, limitBounds), zoom, { animate: false });
+  } else if (scale <= Math.max(1.1, settings.minZoomScale + .05)) {
+    map.fitBounds(bounds, { animate: false, padding: [14, 14] });
+  } else {
+    const zoom = clampZoom(zoomForRelativeScale(fit, scale));
+    map.setView(clampFocusCenter(map, center, zoom, limitBounds), zoom, { animate: false });
+  }
+  return fit;
+}
+
 export function quickPreviewWouldCoverPoint(
   point: Pick<L.Point, 'y'>,
   viewport: Pick<L.Point, 'y'>,
@@ -451,6 +513,7 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
   const [compassNotice, setCompassNotice] = useState<string | null>(null);
   const boundsRef = useRef<L.LatLngBounds | null>(null);
   const fitZoomRef = useRef<number | null>(null);
+  const pendingFocusRef = useRef<PendingFocus | null>(null);
   const markersRef = useRef(new Map<string, L.Marker>());
   const markerSignaturesRef = useRef(new Map<string, string>());
   const zoneMarkersRef = useRef<Array<{ marker: L.Marker; zone: PublishedZone }>>([]);
@@ -533,6 +596,8 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
       pane.style.zIndex = '600';
     }
     map.on('click', closePanels);
+    // A flight to a point has arrived (or the visitor moved the map): nothing is pending any more.
+    map.on('moveend', () => { pendingFocusRef.current = null; });
     let frame = 0;
     const resize = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
@@ -540,24 +605,10 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
         const bounds = boundsRef.current;
         if (!bounds || !Number.isFinite(map.getZoom())) return;
         const d = currentRef.current;
-        map.stop();
-        const center = map.getCenter();
-        const oldFit = fitZoomRef.current ?? unconstrainedFitZoom(map, bounds, [14, 14]);
-        const scale = relativeZoomScale(map.getZoom(), oldFit);
-        map.invalidateSize({ pan: false });
-        applyMapViewSettings(map, bounds, d.backgroundWidth, d.backgroundHeight, d.mapSettings, [14, 14]);
-        const fit = unconstrainedFitZoom(map, bounds, [14, 14]);
-        fitZoomRef.current = fit;
-        const zoom = fit + Math.log2(scale);
-        const targetZoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), zoom));
-        const limits = navigationLimitPoints(d.backgroundWidth, d.backgroundHeight, d.mapSettings);
-        const destination = clampFocusCenter(map, center, targetZoom, L.latLngBounds(limits.southWest, limits.northEast));
-        map.stop();
-        if (scale <= Math.max(1.1, d.mapSettings.minZoomScale + .05)) {
-          map.fitBounds(bounds, { animate: false, padding: [14, 14] });
-        } else {
-          map.setView(destination, targetZoom, { animate: false });
-        }
+        // Read before stopping: stopping the flight ends the move and clears it.
+        const pending = pendingFocusRef.current;
+        fitZoomRef.current = updateViewAfterResize(map, bounds, d.backgroundWidth, d.backgroundHeight, d.mapSettings, fitZoomRef.current, pending);
+        pendingFocusRef.current = null;
       });
     });
     resize.observe(containerRef.current!);
@@ -660,7 +711,8 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
     const limits = navigationLimitPoints(backgroundWidth, backgroundHeight, mapSettings);
     const center = clampFocusCenter(map, positionToLatLng(visitorPosition, backgroundWidth, backgroundHeight), zoom,
       L.latLngBounds(limits.southWest, limits.northEast));
-    map.flyTo(center, zoom, { duration: .45, animate: !matchMedia('(prefers-reduced-motion: reduce)').matches });
+    startFocusFlight(map, pendingFocusRef, boundsRef.current, positionToLatLng(visitorPosition, backgroundWidth, backgroundHeight), center, zoom,
+      { duration: .45, animate: !matchMedia('(prefers-reduced-motion: reduce)').matches });
   };
 
   useEffect(() => {
@@ -747,7 +799,8 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
         const zoom = Math.min(map.getMaxZoom(), Math.max(map.getZoom(), fit + 1.35, iconsZoom));
         const limits = navigationLimitPoints(backgroundWidth, backgroundHeight, mapSettings);
         const destination = clampFocusCenter(map, marker.getLatLng(), zoom, L.latLngBounds(limits.southWest, limits.northEast));
-        map.flyTo(destination, zoom, { duration: .275, easeLinearity: .25, animate: !matchMedia('(prefers-reduced-motion: reduce)').matches });
+        startFocusFlight(map, pendingFocusRef, boundsRef.current, marker.getLatLng(), destination, zoom,
+          { duration: .275, easeLinearity: .25, animate: !matchMedia('(prefers-reduced-motion: reduce)').matches });
       });
       return { marker, zone };
     });
@@ -844,7 +897,8 @@ export function MapCanvas({ data }: { data: VisitorMap }) {
     const targetScreenPoint = map.project(target, destinationZoom)
       .subtract(map.project(destination, destinationZoom))
       .add(map.getSize().divideBy(2));
-    map.flyTo(destination, destinationZoom, { animate: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 0.55, easeLinearity: 0.25 });
+    startFocusFlight(map, pendingFocusRef, boundsRef.current, target, destination, destinationZoom,
+      { animate: !matchMedia('(prefers-reduced-motion: reduce)').matches, duration: 0.55, easeLinearity: 0.25 });
 
     setClientEventsOpen(false);
     setClientInfoOpen(false);
